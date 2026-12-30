@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content" />
+    <title>Thick as Thieves</title>
+    <meta name="description" content="A party game for three to eight friends about how well you know each other. One big screen, and everyone’s phone." />
+    <meta name="theme-color" content="#c4dbe8" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <link rel="icon" type="image/svg+xml" href="./favicon.svg" />
+  </head>
+  <body>
+    <main id="title">
+      <div class="pitch">
+        <h1>Thick as Thieves</h1>
+        <p>You’ve all been brought in for questioning. Draw your friends’ mugshots, lie about them under oath, and find out who really knows who.</p>
+        <p class="small">3 to 8 players, about 15 minutes.</p>
+      </div>
+      <div id="ways">
+        <form id="join" class="paper" autocomplete="off">
+          <h2>Join a game</h2>
+          <label><span>Code</span><input id="code" class="code" maxlength="4" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next" placeholder="BXKT" /></label>
+          <label><span>Your name</span><input id="name" maxlength="12" spellcheck="false" autocapitalize="words" enterkeyhint="go" placeholder="Ronnie" /></label>
+          <button class="main" type="submit">Join</button>
+          <p id="join-error" class="problem" role="alert"></p>
+        </form>
+        <section id="host" class="paper">
+          <h2>Start a game</h2>
+          <button id="host-telly" type="button"><b>On a big screen</b><span>This is the TV or laptop you’ll all look at. Play on your phones.</span></button>
+          <button id="host-own" type="button"><b>On our own screens</b><span>For when you’re not in the same room. You play on this one.</span></button>
+          <p id="host-error" class="problem" role="alert"></p>
+        </section>
+      </div>
+      <div id="extras" aria-hidden="true"></div>
+    </main>
+
+    <div id="game" hidden>
+      <header id="bar">
+        <b id="round"></b>
+        <span id="room"></span>
+        <span id="clock" role="timer" hidden></span>
+        <button id="hurry" type="button" hidden>Move on</button>
+        <button id="mute" type="button"></button>
+        <button id="leave" type="button">Leave</button>
+      </header>
+      <p id="trouble" role="status" hidden></p>
+      <section id="stage" aria-live="polite"></section>
+      <section id="hand"></section>
+      <footer id="gang"><ul id="lineup"></ul><div id="inspector"><p id="says"></p></div></footer>
+    </div>
+    <script type="module" src="/src/client/main.ts"></script>
+  </body>
+</html>

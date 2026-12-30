@@ -1,0 +1,29 @@
+{
+  "name": "thick-as-thieves",
+  "version": "0.1.0",
+  "description": "A party game for the browser about how well you know your friends.",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "node scripts/dev.ts",
+    "build": "vite build",
+    "start": "node src/server/main.ts",
+    "typecheck": "tsc --noEmit",
+    "test": "node --test \"test/**/*.test.ts\""
+  },
+  "dependencies": {
+    "ws": "^8.23.4"
+  },
+  "devDependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.1",
+    "@fontsource/londrina-solid": "^6.0.0",
+    "@types/node": "^24.19.5",
+    "@types/ws": "^8.18.2",
+    "qrcode-generator": "^2.0.4",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}

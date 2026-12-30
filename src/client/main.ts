@@ -3,10 +3,11 @@ import '@fontsource/londrina-solid/latin-900.css'
 import '@fontsource-variable/atkinson-hyperlegible-next/wght.css'
 import './style.css'
 import qrcode from 'qrcode-generator'
-import type { Hand, Show, ToHost } from '../game/types.ts'
+import { MAX_PLAYERS, type Hand, type Show, type ToHost } from '../game/types.ts'
 import { GuestLine } from '../net/guest.ts'
 import { Host, forgetGame, savedGame } from '../net/host.ts'
 import { cleanCode, isCode } from '../shared/lobbyCode.ts'
+import type { Nearby } from '../shared/protocol.ts'
 import { figure, gallery, inspector } from './art.ts'
 import { Sound } from './audio.ts'
 import { $, el, svg } from './dom.ts'
@@ -72,6 +73,31 @@ $('join').addEventListener('submit', (e) => {
   sound.start()
   joinGame(code, name)
 })
+
+// ---- Games on the same internet connection ----
+
+let listed = ''
+async function lookAround() {
+  if (host || guest || document.body.dataset.mode || document.visibilityState !== 'visible') return
+  let games: Nearby[] = []
+  try {
+    const answer = await fetch(new URL('nearby', document.baseURI), { signal: AbortSignal.timeout(4000) })
+    if (answer.ok) games = await answer.json() as Nearby[]
+  } catch { /* the code still works */ }
+  const key = JSON.stringify(games)
+  if (key === listed) return
+  listed = key
+  $('nearby').hidden = !games.length
+  $('nearby-list').replaceChildren(...games.map(({ code, name, players }) => el('button', { type: 'button', onclick: () => {
+    codeBox.value = code
+    if (nameBox.value.trim()) { $<HTMLFormElement>('join').requestSubmit(); return }
+    complain('join-error', 'Add your name, then press Join.')
+    nameBox.focus()
+  } }, el('b', '', name ? `${name}’s game` : 'A new game'), el('span', '', `${code}, ${players} of ${MAX_PLAYERS} in`))))
+}
+setInterval(() => void lookAround(), 4000)
+document.addEventListener('visibilitychange', () => void lookAround())
+void lookAround()
 
 function joinGame(code: string, name: string) {
   busy(true)
@@ -198,7 +224,7 @@ function render(show: Show, mine: Hand | null) {
   // On our own screens the question takes over, except when the posters are what we're voting on
   document.body.dataset.asked = String(!!mine && ['draw', 'write', 'pick'].includes(mine.k) && scene.k !== 'best')
   endsAt = show.left === null ? 0 : performance.now() + show.left
-  if (mine) hand.update(mine, show.left, show.slow)
+  if (mine) hand.update(mine, show.left, show.settings)
   $('round').textContent = roundOf(scene) || 'Thick as Thieves'
   $('room').textContent = scene.k === 'lobby' ? '' : show.code
   $('hurry').hidden = show.left === null || !(host || (mine && isLead(show)))
@@ -207,7 +233,7 @@ function render(show: Show, mine: Hand | null) {
 
   const name = (id: number) => show.players.find((p) => p.id === id)?.name ?? 'Somebody'
   // The scene is only rebuilt when it's different, so its animations play once
-  const key = JSON.stringify([show.key, scene, scene.k === 'lobby' ? [show.slow, show.code, enough(show)] : 0])
+  const key = JSON.stringify([show.key, scene, scene.k === 'lobby' ? [show.settings, show.code, enough(show)] : 0])
   if (key !== sceneShown) {
     sceneShown = key
     $('stage').replaceChildren(buildScene(show, () => lobby(show)))
@@ -246,8 +272,8 @@ function lobby(show: Show): HTMLElement {
   } }, 'Copy the invite link')
   const plainAddress = new URL('.', document.baseURI).href.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const words = el('div', 'invite', el('p', '', 'On your phone, scan this or go to ', el('b', '', plainAddress)), el('strong', 'code', show.code), share)
-  if (host?.telly) words.append(...starter(enough(show), show.slow, (on) => host?.slow(on), () => { sound.start(); host?.start() }, 'Everyone’s here'))
-  return el('div', 'lobby', svg(`-2 -2 ${size + 4} ${size + 4}`, `<path d="${dots}" fill="#1b2340"/>`, 'qr') as unknown as HTMLElement, words)
+  const choices = host?.telly ? el('div', 'paper choices', ...starter(enough(show), show.settings, (what, on) => host?.set(what, on), () => { sound.start(); host?.start() }, 'Everyone’s here')) : null
+  return el('div', 'lobby', svg(`-2 -2 ${size + 4} ${size + 4}`, `<path d="${dots}" fill="#1b2340"/>`, 'qr') as unknown as HTMLElement, words, choices)
 }
 
 function tickClock() {

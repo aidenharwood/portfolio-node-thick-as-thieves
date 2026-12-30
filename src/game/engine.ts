@@ -1,21 +1,30 @@
-import { LIKELY, QUESTIONS, WHICH } from './prompts.ts'
+import { ALIBIS, CLEAN, DEEDS, HEARTS, LIKELY, MOLES, QUESTIONS, SIZES, WHICH } from './prompts.ts'
 import {
-  ANSWER_LENGTH, ART_NUMBERS, COLOURS, INKS, MAX_PLAYERS, MIN_PLAYERS, NAME_LENGTH, NIBS, ROUNDS,
-  type Art, type Bond, type Hand, type PublicPlayer, type Round, type Scene, type Show, type Statement, type StoryRow,
+  ADULT, ANSWER_LENGTH, ART_NUMBERS, COLOURS, INKS, JOKE_LENGTH, MAX_PLAYERS, MIDDLE, MIN_PLAYERS, NAME_LENGTH, NIBS,
+  type Art, type Bond, type Hand, type Joke, type Options, type PublicPlayer, type Round, type Scene, type Show, type Statement, type StoryRow,
 } from './types.ts'
 
-export const POINTS = { posterVote: 500, spotted: 1000, knewIt: 1000, known: 250, fooled: 500, agreed: 500, ownedUp: 250, match: 400, perfect: 600 }
+export const POINTS = { posterVote: 500, spotted: 1000, knewIt: 1000, known: 250, fooled: 500, agreed: 500, ownedUp: 250, match: 400, perfect: 600, laugh: 400, rumbled: 750, slippery: 500, exact: 750, close: 300 }
 
 const LINEUP_QUESTIONS = 5
 const STORY_QUESTIONS = 6
 const BLUFFS = 2
+const JOKES = 2
+const HUNTS = 2
+const DEEDS_ASKED = 4
+/** Rounds between the mugshots and the story */
+const MIDDLES = 3
+/** With adult rounds on, both of those and this many others */
+const MIDDLES_BESIDES_ADULT = 2
+/** What somebody says about whether they've done it */
+const YES = 0, NO = 1, PASS = 2
 const SECOND = 1000
 /** Seconds for each step. Those people answer in double when nobody's in a rush. */
 const TIMES = {
   intro: 7, draw: 120, poster: 6, best: 25, bested: 8, truths: 75, bluffs: 90, statement: 30, revealed: 11,
-  lineup: 20, lined: 8, story: 60, told: 12,
+  lineup: 20, lined: 8, story: 60, told: 12, gag: 75, judge: 30, judged: 10, own: 35, owned: 8, cover: 45, hunt: 60, caught: 11,
 }
-const ANSWERING = new Set(['draw', 'best', 'truths', 'bluffs', 'statement', 'lineup', 'story'])
+const ANSWERING = new Set(['draw', 'best', 'truths', 'bluffs', 'statement', 'lineup', 'story', 'gag', 'judge', 'own', 'cover', 'hunt'])
 
 interface Player {
   id: number
@@ -31,12 +40,13 @@ interface Player {
   fooled: number
   duped: number
   picked: number
+  laughs: number
 }
 
 type Step =
   | { k: 'lobby' | 'draw' | 'best' | 'bested' | 'truths' | 'bluffs' | 'story' | 'end' }
   | { k: 'intro'; round: Round }
-  | { k: 'poster' | 'statement' | 'revealed' | 'lineup' | 'lined' | 'told'; at: number }
+  | { k: 'poster' | 'statement' | 'revealed' | 'lineup' | 'lined' | 'told' | 'gag' | 'judge' | 'judged' | 'own' | 'owned' | 'cover' | 'hunt' | 'caught'; at: number }
 
 /** Everything about a game, as plain JSON, so the host can save it and survive a refresh */
 export interface State {
@@ -44,12 +54,17 @@ export interface State {
   game: number
   nextId: number
   serial: number
-  slow: boolean
+  settings: Options
   players: Player[]
   step: Step
   endsAt: number | null
   total: number
-  used: { questions: number[]; likely: number[]; which: number[] }
+  used: Record<keyof typeof SIZES, number[]>
+  /** How often each round has been played, so the next game has different ones */
+  plays: Partial<Record<Round, number>>
+  /** This game's rounds, in order */
+  plan: Round[]
+  round: Round
   /** Artist to sitter */
   sitters: Record<number, number>
   arts: Record<number, Art>
@@ -68,19 +83,26 @@ export interface State {
   groups: number[][]
   which: number[]
   answers: Record<number, number[]>
+  /** The round's prompts, for the rounds that ask everyone the same thing */
+  asked: number[]
+  /** Who each one is about, or who the mole is */
+  subjects: number[]
+  written: Record<number, string>
+  jokes: Joke[]
+  owns: Record<number, number>
   bonds: Record<string, number>
 }
 
 export function newState(code: string): State {
   return {
-    code, game: 0, nextId: 1, serial: 0, slow: false, players: [], step: { k: 'lobby' }, endsAt: null, total: 0,
-    used: { questions: [], likely: [], which: [] }, ...blank(),
+    code, game: 0, nextId: 1, serial: 0, settings: { slow: false, adult: false, near: true }, players: [], step: { k: 'lobby' }, endsAt: null, total: 0,
+    used: { questions: [], likely: [], which: [], alibis: [], moles: [], deeds: [], hearts: [] }, plays: {}, plan: [], round: 'mugshots', ...blank(),
   }
 }
 function blank() {
   return {
     sitters: {}, arts: {}, charges: {}, posters: [], posterVotes: {}, truths: {}, bluffFor: {}, bluffs: {}, suspects: [],
-    options: [], knew: [], votes: {}, likely: [], groups: [], which: [], answers: {}, bonds: {},
+    options: [], knew: [], votes: {}, likely: [], groups: [], which: [], answers: {}, asked: [], subjects: [], written: {}, jokes: [], owns: {}, bonds: {},
   } satisfies Partial<State>
 }
 
@@ -134,7 +156,7 @@ export class Engine {
     const taken = new Set(s.players.map((p) => p.colour))
     const colour = COLOURS.findIndex((_, i) => !taken.has(i))
     const id = s.nextId++
-    s.players.push({ id, key, name, colour, score: 0, online: true, playing: s.step.k === 'lobby', face: null, fooled: 0, duped: 0, picked: 0 })
+    s.players.push({ id, key, name, colour, score: 0, online: true, playing: s.step.k === 'lobby', face: null, fooled: 0, duped: 0, picked: 0, laughs: 0 })
     return id
   }
 
@@ -162,11 +184,23 @@ export class Engine {
     s.players = s.players.filter((p) => p.online)
     Object.assign(s, blank())
     s.game++
-    for (const p of s.players) Object.assign(p, { score: 0, playing: true, face: null, fooled: 0, duped: 0, picked: 0 })
+    for (const p of s.players) Object.assign(p, { score: 0, playing: true, face: null, fooled: 0, duped: 0, picked: 0, laughs: 0 })
+    s.plan = this.choose()
     this.go({ k: 'intro', round: 'mugshots' }, now)
   }
 
-  setSlow(on: boolean) { if (this.s.step.k === 'lobby' || this.s.step.k === 'end') this.s.slow = on }
+  set(what: keyof Options, on: boolean) {
+    const { s } = this
+    if ((s.step.k === 'lobby' || s.step.k === 'end') && Object.hasOwn(s.settings, what)) s.settings[what] = on
+  }
+
+  /** Picks the rounds, going for whichever have been played least */
+  private choose(): Round[] {
+    const { settings, plays } = this.s
+    const least = this.shuffle([...MIDDLE]).sort((a, b) => (plays[a] ?? 0) - (plays[b] ?? 0))
+    const middle: Round[] = settings.adult ? [...least.slice(0, MIDDLES_BESIDES_ADULT), ...ADULT] : least.slice(0, MIDDLES)
+    return ['mugshots', ...this.shuffle(middle), 'story']
+  }
 
   /** Ends the step in a moment, which leaves browsers time to hand in what people had written so far */
   hurry(now: number) {
@@ -193,7 +227,7 @@ export class Engine {
     s.serial++
     s.votes = {}
     const seconds = (TIMES as Record<string, number>)[step.k]
-    s.total = seconds ? seconds * SECOND * (s.slow ? (ANSWERING.has(step.k) ? 2 : 1.5) : 1) : 0
+    s.total = seconds ? seconds * SECOND * (s.settings.slow ? (ANSWERING.has(step.k) ? 2 : 1.5) : 1) : 0
     s.endsAt = seconds ? now + s.total : null
   }
 
@@ -247,31 +281,81 @@ export class Engine {
         if (step.at + 1 < s.groups.length) this.tell(step.at + 1, now)
         else this.after('story', now)
         break
+      case 'gag':
+        s.jokes = []
+        for (const [id, text] of Object.entries(s.written)) {
+          const same = s.jokes.find((j) => plain(j.text) === plain(text))
+          if (same) same.by.push(Number(id))
+          else s.jokes.push({ text, by: [Number(id)], voters: [] })
+        }
+        s.jokes = this.shuffle(s.jokes)
+        if (s.jokes.length > 1) this.go({ k: 'judge', at: step.at }, now)
+        else if (s.jokes.length) this.go({ k: 'judged', at: step.at }, now)
+        else this.nextOf('gag', step.at, now)
+        break
+      case 'judge': this.laugh(step.at, now); break
+      case 'judged': this.nextOf('gag', step.at, now); break
+      case 'own': this.count(step.at, now); break
+      case 'owned': this.nextOf('own', step.at, now); break
+      case 'cover':
+        // No mole, no hunt: they never answered, or nobody else did
+        if (s.written[s.subjects[step.at]!] && Object.keys(s.written).length > 1) this.go({ k: 'hunt', at: step.at }, now)
+        else this.nextOf('cover', step.at, now)
+        break
+      case 'hunt': this.catch(step.at, now); break
+      case 'caught': this.nextOf('cover', step.at, now); break
     }
   }
 
+  /** The round's next prompt, or the next round */
+  private nextOf(k: 'gag' | 'own' | 'cover', at: number, now: number) {
+    const { s } = this
+    if (at + 1 >= s.asked.length) { this.after(s.round, now); return }
+    s.written = {}
+    s.owns = {}
+    this.go({ k, at: at + 1 }, now)
+  }
+
   private after(round: Round, now: number) {
-    const next = ROUNDS[ROUNDS.indexOf(round) + 1]
+    const { plan } = this.s
+    const next = plan[plan.indexOf(round) + 1]
     this.go(next ? { k: 'intro', round: next } : { k: 'end' }, now)
   }
 
   private begin(round: Round, now: number) {
     const s = this.s
     const ids = this.shuffle(this.gang.filter((p) => p.online).map((p) => p.id))
+    s.round = round
+    s.plays[round] = (s.plays[round] ?? 0) + 1
     if (round === 'mugshots') {
       ids.forEach((id, i) => { s.sitters[id] = ids[(i + 1) % ids.length]! })
       this.go({ k: 'draw' }, now)
     } else if (round === 'statements') {
-      const questions = this.deal('questions', QUESTIONS.length, ids.length)
+      const questions = this.deal('questions', ids.length)
       ids.forEach((id, i) => { s.truths[id] = { q: questions[i]!, text: null, swapped: false } })
       this.go({ k: 'truths' }, now)
     } else if (round === 'lineup') {
-      s.likely = this.deal('likely', LIKELY.length, LINEUP_QUESTIONS)
+      s.likely = this.deal('likely', LINEUP_QUESTIONS)
       this.go({ k: 'lineup', at: 0 }, now)
+    } else if (round === 'alibis') {
+      s.asked = this.deal('alibis', JOKES)
+      s.subjects = []
+      this.nextOf('gag', -1, now)
+    } else if (round === 'hearts') {
+      s.asked = this.deal('hearts', JOKES)
+      s.subjects = ids.slice(0, JOKES)
+      this.nextOf('gag', -1, now)
+    } else if (round === 'mole') {
+      s.asked = this.deal('moles', HUNTS)
+      s.subjects = ids.slice(0, HUNTS)
+      this.nextOf('cover', -1, now)
+    } else if (round === 'ownup' || round === 'never') {
+      s.asked = this.deal('deeds', DEEDS_ASKED, round === 'never')
+      this.nextOf('own', -1, now)
     } else {
       s.groups = this.pairUp(ids)
       if (!s.groups.length) { this.after('story', now); return }
-      s.which = this.deal('which', WHICH.length, STORY_QUESTIONS)
+      s.which = this.deal('which', STORY_QUESTIONS)
       for (const id of ids) s.answers[id] = []
       this.go({ k: 'story' }, now)
     }
@@ -337,6 +421,55 @@ export class Engine {
     // Two people who said the same thing think alike
     this.eachPair(pairs(votes).map(([id]) => id), (a, b) => { if (votes[a] === votes[b]) this.bond(a, b, 0.25) })
     this.go({ k: 'lined', at }, now)
+    this.s.votes = votes
+  }
+
+  /** The prompt for the funny rounds, and who it's about */
+  private gag(at: number): { question: string; subject: number | null } {
+    const { s } = this
+    if (s.round !== 'hearts') return { question: ALIBIS[s.asked[at]!]!, subject: null }
+    const subject = s.subjects[at]!
+    return { question: HEARTS[s.asked[at]!]!.replace('@', this.name(subject)), subject }
+  }
+
+  private laugh(at: number, now: number) {
+    const { s } = this
+    const { subject } = this.gag(at)
+    for (const [voter, pick] of pairs(s.votes)) {
+      const joke = s.jokes[pick]!
+      joke.voters.push(voter)
+      for (const author of joke.by) {
+        this.award(author, POINTS.laugh * (voter === subject ? 2 : 1))
+        this.player(author)!.laughs++
+        this.bond(voter, author, 0.5)
+      }
+    }
+    this.go({ k: 'judged', at }, now)
+  }
+
+  private deed() { return this.s.round === 'never' ? (text: string) => `Never have I ever ${text}` : (text: string) => `Who here has ${text}?` }
+  private get owners() { return Object.values(this.s.owns).filter((said) => said === YES).length }
+  private get sworn() { return Object.values(this.s.owns).filter((said) => said !== PASS).length }
+
+  private count(at: number, now: number) {
+    const guesses = this.s.votes
+    for (const [who, guess] of pairs(guesses)) {
+      const out = Math.abs(guess - this.owners)
+      if (out < 2) this.award(who, out ? POINTS.close : POINTS.exact)
+    }
+    this.go({ k: 'owned', at }, now)
+    this.s.votes = guesses
+  }
+
+  private catch(at: number, now: number) {
+    const { votes, subjects } = this.s
+    const mole = subjects[at]!
+    for (const [voter, pick] of pairs(votes)) {
+      if (voter === mole) continue
+      if (pick === mole) { this.award(voter, POINTS.rumbled); this.bond(voter, mole) }
+      else { this.award(mole, POINTS.slippery); this.player(mole)!.fooled++; this.player(voter)!.duped++ }
+    }
+    this.go({ k: 'caught', at }, now)
     this.s.votes = votes
   }
 
@@ -446,6 +579,43 @@ export class Engine {
         const options = group.map((who) => ({ value: who, label: who === id ? `${this.name(who)} (you)` : this.name(who), colour: COLOURS[this.player(who)?.colour ?? 0] }))
         return { k: 'pick', key: `${key}.${said.length}`, title: `Which of you ${WHICH[s.which[said.length]!]}?`, note: `${said.length + 1} of ${s.which.length}. Say what ${partners} will say.`, options }
       }
+      case 'gag': {
+        const { question, subject } = this.gag(step.at)
+        if (id === subject) return { k: 'wait', text: 'This one’s about you. Brace yourself.' }
+        if (s.written[id]) return { k: 'wait', text: 'Handed in. Try not to laugh at your own.' }
+        return { k: 'write', key, title: question, note: subject === null ? 'The best excuse wins votes.' : `${this.name(subject)}’s vote counts double.`, hint: 'Make it good', swap: false, max: JOKE_LENGTH }
+      }
+      case 'judge': {
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
+        const options = s.jokes.flatMap((j, value) => (j.by.includes(id) ? [] : [{ value, label: j.text }]))
+        // With only one to choose, it isn't a choice
+        if (options.length < 2) return { k: 'wait', text: 'The others are deciding. Look innocent.' }
+        return { k: 'pick', key, title: this.gag(step.at).question, note: 'Which one’s the best?', options }
+      }
+      case 'own': {
+        const deed = DEEDS[s.asked[step.at]!]!
+        if (s.owns[id] === undefined) {
+          const options = s.round === 'never'
+            ? [{ value: YES, label: 'I have' }, { value: NO, label: 'I haven’t' }] : [{ value: YES, label: 'Yes, me' }, { value: NO, label: 'Not me' }]
+          return { k: 'pick', key: `${key}.own`, title: this.deed()(deed), note: 'Be honest. Only the total is shown, and never who.', options: [...options, { value: PASS, label: 'I’d rather not say' }] }
+        }
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'Your secret’s safe. Probably.' }
+        const options = Array.from({ length: this.gang.length + 1 }, (_, value) => ({ value, label: value ? String(value) : 'Nobody' }))
+        return { k: 'pick', key: `${key}.guess`, title: 'How many of you owned up?', note: 'Count yourself, if you did.', options }
+      }
+      case 'cover': {
+        if (s.written[id]) return { k: 'wait', text: 'Got that. Say nothing.' }
+        return { k: 'write', key, title: MOLES[s.asked[step.at]!]![id === s.subjects[step.at] ? 1 : 0], note: 'One of you has a different question, and it might be you.', hint: 'Keep it short', swap: false }
+      }
+      case 'hunt': {
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
+        const mole = id === s.subjects[step.at]
+        return {
+          k: 'pick', key, title: MOLES[s.asked[step.at]!]![0],
+          note: mole ? 'That wasn’t your question. You’re the mole! Talk your way out of it, and blame somebody.' : 'That was the question. Whose answer doesn’t fit?',
+          options: this.gang.filter((q) => q.id !== id).map((q) => ({ value: q.id, label: `${q.name}: ${s.written[q.id] ?? 'No answer'}`, colour: COLOURS[q.colour] })),
+        }
+      }
     }
     return { k: 'wait', text: this.idle(step) }
   }
@@ -471,15 +641,17 @@ export class Engine {
       return true
     }
     if (hand.k === 'write') {
-      const text = tidy(value, ANSWER_LENGTH)
+      const text = tidy(value, hand.max ?? ANSWER_LENGTH)
       if (!plain(text)) return false
       if (step.k === 'draw') s.charges[id] = text
       else if (step.k === 'truths') s.truths[id]!.text = text
+      else if (step.k === 'gag' || step.k === 'cover') s.written[id] = text
       else s.bluffs[id]![s.bluffFor[id]!.find((who) => s.bluffs[id]![who] === undefined)!] = text
       return true
     }
     if (typeof value !== 'number' || !hand.options.some((o) => o.value === value)) return false
     if (step.k === 'story') s.answers[id]!.push(value)
+    else if (step.k === 'own' && s.owns[id] === undefined) s.owns[id] = value
     else s.votes[id] = value
     return true
   }
@@ -488,7 +660,7 @@ export class Engine {
   swap(id: number, key: string): boolean {
     const hand = this.hand(id)
     if (hand.k !== 'write' || !hand.swap || hand.key !== key) return false
-    this.s.truths[id] = { q: this.deal('questions', QUESTIONS.length, 1)[0]!, text: null, swapped: true }
+    this.s.truths[id] = { q: this.deal('questions', 1)[0]!, text: null, swapped: true }
     return true
   }
 
@@ -509,7 +681,7 @@ export class Engine {
       done: answering && p.playing && !this.busy(p.id), face: this.artId(p.face),
     }))
     return {
-      key: `${s.game}.${s.serial}`, code: s.code, slow: s.slow, players, scene: this.scene(), answering,
+      key: `${s.game}.${s.serial}`, code: s.code, settings: { ...s.settings }, players, scene: this.scene(), answering,
       left: s.endsAt === null ? null : Math.max(0, s.endsAt - now), total: s.total,
     }
   }
@@ -537,6 +709,20 @@ export class Engine {
           votes: shown ? pairs(s.votes).map(([by, pick]) => ({ by, pick })) : [], top: shown ? topOf(s.votes) : [],
         }
       }
+      case 'gag': return { k: 'gag', round: s.round, ...this.gag(step.at) }
+      case 'judge': return { k: 'judge', round: s.round, question: this.gag(step.at).question, options: s.jokes.map((j) => j.text) }
+      case 'judged': return { k: 'judged', round: s.round, ...this.gag(step.at), options: s.jokes }
+      case 'own': case 'owned': {
+        const asked = { round: s.round, question: this.deed()(DEEDS[s.asked[step.at]!]!) }
+        if (step.k === 'own') return { k: 'own', ...asked, n: step.at + 1, of: s.asked.length }
+        return { k: 'owned', ...asked, count: this.owners, of: this.sworn, guesses: pairs(s.votes).map(([who, guess]) => ({ who, guess })) }
+      }
+      case 'hunt': case 'caught': {
+        const [question, other] = MOLES[s.asked[step.at]!]!
+        const answers = this.gang.map((p) => ({ who: p.id, text: s.written[p.id] ?? null }))
+        if (step.k === 'hunt') return { k: 'hunt', question, answers }
+        return { k: 'caught', question, other, mole: s.subjects[step.at]!, answers, votes: pairs(s.votes).map(([by, pick]) => ({ by, pick })) }
+      }
       case 'story': return { k: 'story', groups: s.groups }
       case 'told': {
         const group = s.groups[step.at]!
@@ -562,12 +748,13 @@ export class Engine {
   }
 
   private awards() {
-    const most = (of: 'fooled' | 'duped' | 'picked', title: string, why: (n: number) => string) => {
+    const most = (of: 'fooled' | 'duped' | 'picked' | 'laughs', title: string, why: (n: number) => string) => {
       const best = [...this.gang].sort((a, b) => b[of] - a[of])[0]
       return best && best[of] > 1 ? [{ title, who: best.id, why: why(best[of]) }] : []
     }
     return [
       ...most('fooled', 'Smoothest liar', (n) => `Fooled friends ${n} times`),
+      ...most('laughs', 'Class clown', (n) => `Won ${n} votes for being funny`),
       ...most('duped', 'Believes anything', (n) => `Fell for ${n} lies`),
       ...most('picked', 'The usual suspect', (n) => `Picked out ${n} times in the line-up`),
     ]
@@ -590,17 +777,24 @@ export class Engine {
     return out
   }
 
-  /** Picks prompts that haven't come up yet, starting over when they run out */
-  private deal(kind: keyof State['used'], size: number, count: number): number[] {
-    const all = Array.from({ length: size }, (_, i) => i)
-    let fresh = all.filter((i) => !this.s.used[kind].includes(i))
+  /** Picks prompts that haven't come up yet, starting over when they run out. With adult rounds on, about half are adult ones. */
+  private deal(kind: keyof typeof SIZES, count: number, onlyAdult = false): number[] {
+    const clean = CLEAN[kind], size = SIZES[kind]
+    const adult = onlyAdult || !clean ? count : this.s.settings.adult && kind !== 'deeds' ? Math.floor(count / 2 + this.random()) : 0
+    return this.shuffle([...this.draw(kind, 0, clean, count - adult), ...this.draw(kind, clean, size, adult)])
+  }
+
+  private draw(kind: keyof typeof SIZES, from: number, to: number, count: number): number[] {
+    const all = Array.from({ length: to - from }, (_, i) => from + i)
+    const { used } = this.s
+    let fresh = all.filter((i) => !used[kind].includes(i))
     if (fresh.length < count) {
       const inPlay = kind === 'questions' ? Object.values(this.s.truths).map((t) => t.q) : []
-      this.s.used[kind] = inPlay
+      used[kind] = used[kind].filter((i) => i < from || i >= to || inPlay.includes(i))
       fresh = all.filter((i) => !inPlay.includes(i))
     }
     const picked = this.shuffle(fresh).slice(0, count)
-    this.s.used[kind].push(...picked)
+    used[kind].push(...picked)
     return picked
   }
 }

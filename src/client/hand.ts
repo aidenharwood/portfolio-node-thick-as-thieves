@@ -1,4 +1,4 @@
-import { ANSWER_LENGTH, type Hand, type ToHost } from '../game/types.ts'
+import { ANSWER_LENGTH, type Hand, type Options, type ToHost } from '../game/types.ts'
 import { drawing } from './art.ts'
 import { el } from './dom.ts'
 import { Pad } from './draw.ts'
@@ -21,24 +21,27 @@ export class HandView {
 
   clear() { this.shown = ''; this.draft = null; clearTimeout(this.deadline); this.root.replaceChildren() }
 
-  update(hand: Hand, left: number | null, slow: boolean) {
+  update(hand: Hand, left: number | null, settings: Options) {
     clearTimeout(this.deadline)
     if (left !== null) this.deadline = window.setTimeout(() => this.draft?.(), Math.max(0, left - 700))
-    const key = JSON.stringify([hand, hand.k === 'lobby' || hand.k === 'end' ? slow : 0])
+    const key = JSON.stringify([hand, hand.k === 'lobby' || hand.k === 'end' ? settings : 0])
     if (key === this.shown) return
     this.shown = key
     this.draft = null
-    this.root.replaceChildren(...this.build(hand, slow))
+    this.root.replaceChildren(...this.build(hand, settings))
     this.root.scrollTop = 0
   }
 
-  private build(hand: Hand, slow: boolean): HTMLElement[] {
+  private build(hand: Hand, settings: Options): HTMLElement[] {
     const { send } = this
     switch (hand.k) {
       case 'wait': return [el('p', 'waiting', hand.text)]
       case 'lobby': {
-        if (!hand.lead) return [el('p', 'waiting', 'You’re in. Waiting for the first person who joined to start.')]
-        return [el('div', 'paper', ...starter(hand.enough, slow, (on) => send({ t: 'slow', on }), () => send({ t: 'start' }), 'Everyone’s here'))]
+        if (!hand.lead) return [
+          el('p', 'waiting', 'You’re in. Waiting for the first person who joined to start.'),
+          ...(settings.adult ? [el('p', 'warning', 'Adult rounds are on, so this game is for over-18s.')] : []),
+        ]
+        return [el('div', 'paper', ...starter(hand.enough, settings, (what, on) => send({ t: 'set', what, on }), () => send({ t: 'start' }), 'Everyone’s here'))]
       }
       case 'draw': {
         const pad = new Pad()
@@ -47,7 +50,7 @@ export class HandView {
         return [el('h2', '', `Draw ${hand.sitter}`), pad.node, el('button', { className: 'main', type: 'button', onclick: hand_in }, 'Hand it in')]
       }
       case 'write': {
-        const box = el('input', { type: 'text', maxLength: ANSWER_LENGTH, placeholder: hand.hint })
+        const box = el('input', { type: 'text', maxLength: hand.max ?? ANSWER_LENGTH, placeholder: hand.hint })
         box.setAttribute('aria-label', hand.title)
         box.setAttribute('enterkeyhint', 'done')
         box.setAttribute('autocomplete', 'off')
@@ -71,19 +74,25 @@ export class HandView {
         if (hand.face) card.append(drawing(hand.face))
         card.append(el('h2', '', hand.place === 1 ? 'You got away with it' : `You came ${ORDINALS[hand.place]} of ${hand.of}`))
         if (hand.knows) card.append(el('p', '', `${hand.knows} is the one who knows you best.`))
-        if (hand.lead) card.append(...starter(true, slow, (on) => send({ t: 'slow', on }), () => send({ t: 'again' }), 'Play again'))
+        if (hand.lead) card.append(...starter(true, settings, (what, on) => send({ t: 'set', what, on }), () => send({ t: 'again' }), 'Play again'))
         return [card]
       }
     }
   }
 }
 
-/** The button that starts a game, and the one choice that goes with it */
-export function starter(enough: boolean, slow: boolean, setSlow: (on: boolean) => void, start: () => void, label: string): HTMLElement[] {
-  const box = el('input', { type: 'checkbox', checked: slow })
-  box.addEventListener('change', () => setSlow(box.checked))
+/** The button that starts a game, and the choices that go with it */
+export function starter(enough: boolean, settings: Options, set: (what: keyof Options, on: boolean) => void, start: () => void, label: string): HTMLElement[] {
+  const tick = (what: keyof Options, text: string, note: string) => {
+    const box = el('input', { type: 'checkbox', checked: settings[what] })
+    box.addEventListener('change', () => set(what, box.checked))
+    return el('label', 'tick', box, el('span', '', text, note ? el('small', '', note) : null))
+  }
   return [
     el('button', { className: 'main', type: 'button', disabled: !enough, onclick: start }, enough ? label : 'You need at least 3 players'),
-    el('label', 'tick', box, 'Take our time (twice as long to answer)'),
+    tick('adult', 'Adult rounds (18+)', 'Two ruder rounds, and ruder questions'),
+    tick('slow', 'Twice as long to answer', ''),
+    // Too late to matter once everybody's in
+    ...(label === 'Play again' ? [] : [tick('near', 'Show to people nearby', 'Anyone on your internet connection can join')]),
   ]
 }

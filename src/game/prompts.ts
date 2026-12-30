@@ -1,7 +1,12 @@
+/**
+ * Each list has the prompts for anybody first, then the ones that only come up with adult rounds on.
+ * CLEAN, at the bottom, says how many are for anybody.
+ */
+
 /** A question about one person. `you` is what they're asked, `them` is what everyone else sees (@ is their name). */
 export interface Question { you: string; them: string; planted: string }
 
-export const QUESTIONS: readonly Question[] = [
+const QUESTIONS_CLEAN: readonly Question[] = [
   { you: 'What would you go back into a burning house for?', them: 'What would @ go back into a burning house for?', planted: 'The good scissors' },
   { you: 'What could you talk about for an hour with no warning?', them: 'What could @ talk about for an hour with no warning?', planted: 'Motorway services, ranked' },
   { you: 'What do you always order?', them: 'What does @ always order?', planted: 'Whatever you’re having' },
@@ -40,8 +45,28 @@ export const QUESTIONS: readonly Question[] = [
   { you: 'Where would you move tomorrow if you could?', them: 'Where would @ move tomorrow, given the chance?', planted: 'A lighthouse with good wifi' },
 ]
 
+const QUESTIONS_ADULT: readonly Question[] = [
+  { you: 'What’s your most reliable chat-up line?', them: 'What’s @’s most reliable chat-up line?', planted: 'Are you a parking ticket?' },
+  { you: 'What’s your biggest turn-off?', them: 'What’s @’s biggest turn-off?', planted: 'Socks in bed' },
+  { you: 'What’s an unlikely thing you find attractive?', them: 'What unlikely thing does @ find attractive?', planted: 'Confident reverse parking' },
+  { you: 'Who’s your most embarrassing celebrity crush?', them: 'Who’s @’s most embarrassing celebrity crush?', planted: 'The Go Compare man' },
+  { you: 'Where’s the worst place you’ve woken up?', them: 'Where’s the worst place @ has woken up?', planted: 'A bouncy castle, deflated' },
+  { you: 'What ended your worst date?', them: 'What ended @’s worst date?', planted: 'His mum came to collect him' },
+  { you: 'What song would you put on to set the mood?', them: 'What song would @ put on to set the mood?', planted: 'The Shipping Forecast' },
+  { you: 'What would your stripper name be?', them: 'What would @’s stripper name be?', planted: 'Gravy Train' },
+  { you: 'What’s your drink of bad decisions?', them: 'What’s @’s drink of bad decisions?', planted: 'Warm Malibu' },
+  { you: 'What would you least like your mum to find?', them: 'What would @ least like their mum to find?', planted: 'The second drawer down' },
+  { you: 'What’s the most trouble you’ve got into on a night out?', them: 'What’s the most trouble @ has got into on a night out?', planted: 'Barred from a garden centre' },
+  { you: 'What’s the worst thing to hear in bed?', them: 'What does @ think is the worst thing to hear in bed?', planted: 'Is that the time?' },
+  { you: 'What’s your biggest red flag?', them: 'What’s @’s biggest red flag?', planted: 'Still friends with every ex' },
+  { you: 'What would get you thrown out of a wedding?', them: 'What would get @ thrown out of a wedding?', planted: 'A speech nobody asked for' },
+  { you: 'What’s your worst morning-after excuse?', them: 'What’s @’s worst morning-after excuse?', planted: 'I’ve left the oven on' },
+  { you: 'What’s your least sexy habit?', them: 'What’s @’s least sexy habit?', planted: 'Narrating the washing-up' },
+]
+export const QUESTIONS: readonly Question[] = [...QUESTIONS_CLEAN, ...QUESTIONS_ADULT]
+
 /** Finishes “Who’s most likely to…” */
-export const LIKELY: readonly string[] = [
+const LIKELY_CLEAN: readonly string[] = [
   'befriend a pigeon',
   'get a tattoo on a dare',
   'cry at a wedding they weren’t invited to',
@@ -76,8 +101,28 @@ export const LIKELY: readonly string[] = [
   'give a goose a nickname, then regret it',
 ]
 
+const LIKELY_ADULT: readonly string[] = [
+  'text an ex before midnight',
+  'send a saucy picture to the family group chat',
+  'wake up in the wrong town',
+  'have a secret second dating profile',
+  'get off with somebody at a funeral',
+  'lose their trousers and not notice',
+  'be sick in a taxi and tip well',
+  'go home with the bouncer',
+  'have a drawer they’d want emptied if they died',
+  'accidentally like a photo from 2014',
+  'suggest strip poker, then lose immediately',
+  'flirt their way out of a speeding fine',
+  'get caught in the act by a neighbour',
+  'marry somebody they met on Tuesday',
+  'know the names of everyone in the kebab shop',
+  'make noises the whole hotel remembers',
+]
+export const LIKELY: readonly string[] = [...LIKELY_CLEAN, ...LIKELY_ADULT]
+
 /** Finishes “Which of you…”. Partners answer apart, and score when they agree. */
-export const WHICH: readonly string[] = [
+const WHICH_CLEAN: readonly string[] = [
   'would drive the getaway car',
   'would crack first under questioning',
   'takes longer to get ready',
@@ -109,3 +154,160 @@ export const WHICH: readonly string[] = [
   'would be recognised by a witness',
   'is secretly the soft one',
 ]
+const WHICH_ADULT: readonly string[] = [
+  'is the bigger flirt',
+  'has the worse taste in partners',
+  'would do better as a stripper',
+  'has more to hide in their search history',
+  'is a worse influence after two drinks',
+  'would be the louder neighbour',
+  'gives the better kisses, probably',
+  'has the more shocking stories',
+]
+export const WHICH: readonly string[] = [...WHICH_CLEAN, ...WHICH_ADULT]
+
+/** Everybody writes an excuse, and the best one wins votes */
+const ALIBIS_CLEAN: readonly string[] = [
+  'Why were you found asleep in a shop window?',
+  'Why is there a horse in your kitchen?',
+  'Why did you leave the wedding through a hedge?',
+  'Why are your fingerprints on all 400 yoghurts?',
+  'Why were you wearing somebody else’s wetsuit?',
+  'Why did you ring the coastguard from a car park?',
+  'Why does the museum have you on camera hugging a mummy?',
+  'Why did you tell the whole train your name was Admiral Biscuits?',
+  'Why is your car full of traffic cones?',
+  'Why were you shouting at a swan?',
+  'Why did the village fête have to be evacuated?',
+  'Why have you got nine identical hats?',
+  'Why did you bring a ladder to the cinema?',
+  'Why are you banned from the ice rink for life?',
+  'Why did you bury a trifle?',
+  'Why is the mayor’s portrait now of you?',
+  'Why did you arrive at work by canal?',
+  'Why were you seen running from a soft play centre?',
+  'Why does the zoo want its penguin back?',
+  'Why did you applaud at the dentist?',
+]
+const ALIBIS_ADULT: readonly string[] = [
+  'Why are your pants on the war memorial?',
+  'Why did the hot tub need a new filter?',
+  'Why were you handcuffed before the police arrived?',
+  'Why has the hen party taken out a restraining order?',
+  'Why is there a whip in your work bag?',
+  'Why were you naked in the garden centre?',
+  'Why did the vicar ask you to put that away?',
+  'Why does the hotel charge you a “noise supplement”?',
+  'Why did your life drawing class end in tears?',
+  'Why was your webcam on for the whole meeting?',
+]
+export const ALIBIS: readonly string[] = [...ALIBIS_CLEAN, ...ALIBIS_ADULT]
+
+/** Everyone answers the first question, except the mole, who is quietly asked the second */
+const MOLES_CLEAN: readonly (readonly [string, string])[] = [
+  ['How many hours could you go without your phone?', 'How many biscuits could you eat in one sitting?'],
+  ['How many times a week do you do the washing-up?', 'How many times a day do you look in the mirror?'],
+  ['What would you take on a camping trip?', 'What would you take to a job interview?'],
+  ['What’s a good present for a grandparent?', 'What’s a good present for a six-year-old?'],
+  ['What would you shout at a football match?', 'What would you shout at a burglar?'],
+  ['Name something you’d find in a shed', 'Name something you’d find in a haunted house'],
+  ['What’s a bad name for a baby?', 'What’s a good name for a goldfish?'],
+  ['What would you do if you were invisible for a day?', 'What would you do if you won the lottery?'],
+  ['Name something people lie about on their CV', 'Name something people lie about to their dentist'],
+  ['What’s a good reason to leave a party early?', 'What’s a good reason to be late for work?'],
+  ['How old were you when you learned to ride a bike?', 'How old is too old for a bouncy castle?'],
+  ['Name something that’s always sticky', 'Name something you’d never lend to a friend'],
+  ['What’s the best thing to eat on a beach?', 'What’s the best thing to eat when you’re ill?'],
+  ['How many people came to your last birthday?', 'How many people could you fit in your bathroom?'],
+  ['What’s the worst thing to step on barefoot?', 'What’s the worst thing to find in a sandwich?'],
+  ['What makes a good neighbour?', 'What makes a good dog?'],
+  ['Name something you’d hear at an airport', 'Name something you’d hear at a hospital'],
+  ['How much would you pay for a really good coat?', 'How much would you want for eating a worm?'],
+]
+const MOLES_ADULT: readonly (readonly [string, string])[] = [
+  ['What do you look for in a one-night stand?', 'What do you look for in a used car?'],
+  ['What would you bring to a naughty weekend?', 'What would you bring to a car boot sale?'],
+  ['How many people have you kissed?', 'How many pairs of shoes do you own?'],
+  ['What’s a good thing to shout in bed?', 'What’s a good thing to shout at bingo?'],
+  ['What’s the worst thing about sharing a bed?', 'What’s the worst thing about flying?'],
+  ['Name something that’s better in the dark', 'Name something that’s better the next day'],
+  ['What would you wear on a hot date?', 'What would you wear to rob a bank?'],
+  ['How long should a first date last?', 'How long should a best man’s speech last?'],
+]
+export const MOLES: readonly (readonly [string, string])[] = [...MOLES_CLEAN, ...MOLES_ADULT]
+
+/** Finishes “Who here has…”. Answered in secret, then everyone guesses how many said yes. */
+const DEEDS_CLEAN: readonly string[] = [
+  'pretended not to see somebody they know in a shop',
+  'been ill on the day of something they didn’t want to go to',
+  'regifted a present',
+  'blamed a smell on a dog',
+  'waved back at somebody who wasn’t waving at them',
+  'eaten something off the floor today, or this week',
+  'pretended to have seen a film everyone was talking about',
+  'cried at an advert',
+  'worn the same socks two days running, this month',
+  'locked themselves out and climbed back in',
+  'read a message and decided to reply “later”, a month ago',
+  'talked to a houseplant',
+  'taken a towel, a robe or worse from a hotel',
+  'googled themselves this year',
+  'fallen over in public and pretended to jog',
+  'sung a whole song with completely the wrong words',
+  'hidden food from the people they live with',
+  'said “you too” to a waiter who said “enjoy your meal”',
+  'sent a message about somebody to that somebody',
+  'kept a library book for more than a year',
+  'practised an argument in the shower and won',
+  'told somebody here a lie this week',
+]
+const DEEDS_ADULT: readonly string[] = [
+  'sent a naughty photo',
+  'kissed somebody whose name they never learned',
+  'faked it',
+  'been walked in on',
+  'fancied a friend’s partner',
+  'skinny-dipped',
+  'gone home with somebody purely for the flat',
+  'been thrown out of a club',
+  'done it outdoors',
+  'texted an ex after midnight this year',
+  'used the word “daddy” and meant it',
+  'been caught by a parent',
+  'had a dream about somebody in this game',
+  'bought something they’d rather the postman didn’t shake',
+  'done the walk of shame in fancy dress',
+  'slept with somebody they met that day',
+  'kissed two people in one night',
+  'fancied somebody at work and dressed for it',
+  'fallen asleep at the worst possible moment',
+  'told somebody they were single when it was complicated',
+  'lied about their number',
+  'been attracted to a cartoon',
+]
+export const DEEDS: readonly string[] = [...DEEDS_CLEAN, ...DEEDS_ADULT]
+
+/** Everybody writes one about the same friend (@), who gets the vote that counts double. Adult rounds only. */
+export const HEARTS: readonly string[] = [
+  'Write @’s dating profile in one line',
+  'What’s the warning label on @?',
+  'What will @’s next partner complain about first?',
+  'What does @ whisper to seal the deal?',
+  'What’s the review after a night with @?',
+  'What’s @’s signature move?',
+  'What’s written about @ on a toilet wall?',
+  'What’s in @’s bedside drawer?',
+  'What would @’s adult film be called?',
+  'How does @ end every first date?',
+  'What’s @’s safe word?',
+  'What’s the real reason @ is still blocked by an ex?',
+]
+
+export const CLEAN = {
+  questions: QUESTIONS_CLEAN.length, likely: LIKELY_CLEAN.length, which: WHICH_CLEAN.length,
+  alibis: ALIBIS_CLEAN.length, moles: MOLES_CLEAN.length, deeds: DEEDS_CLEAN.length, hearts: 0,
+}
+export const SIZES: typeof CLEAN = {
+  questions: QUESTIONS.length, likely: LIKELY.length, which: WHICH.length,
+  alibis: ALIBIS.length, moles: MOLES.length, deeds: DEEDS.length, hearts: HEARTS.length,
+}

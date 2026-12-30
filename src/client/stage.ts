@@ -1,20 +1,28 @@
-import type { PublicPlayer, Scene, Show, Statement } from '../game/types.ts'
+import type { PublicPlayer, Round, Scene, Show, Statement } from '../game/types.ts'
 import { drawing, figure } from './art.ts'
 import { el, svg } from './dom.ts'
 
-export const ROUND_NAMES = { mugshots: 'Mugshots', statements: 'False statements', lineup: 'The line-up', story: 'Get your story straight' }
-const RULES = {
+export const ROUND_NAMES: Record<Round, string> = { mugshots: 'Mugshots', statements: 'False statements', lineup: 'The line-up', story: 'Get your story straight',
+  alibis: 'Alibis', mole: 'The mole', ownup: 'Own up', never: 'Never have I ever', hearts: 'Lonely hearts',
+}
+const RULES: Record<Round, string> = {
   mugshots: 'Draw the friend you’re given, then say what they’re wanted for. The best poster wins votes, and your drawing becomes their face.',
   statements: 'Tell the truth about yourself, then make things up about your friends. Score by fooling people, and by spotting the real answer.',
   lineup: 'Who’s most likely to do it? Pick the person you think everyone else will pick.',
   story: 'I’ve paired up those of you who seem to know each other least. Answer apart, and score every time your stories match.',
+  alibis: 'You’ve all been caught doing something ridiculous. Write the best excuse, then vote for your favourite.',
+  mole: 'Everyone gets the same question, except one of you. When the answers come out, work out whose doesn’t fit. The mole won’t know it’s them until then.',
+  ownup: 'Say in secret whether you’ve done it, then guess how many of you have. Nobody’s told who.',
+  never: 'Be honest, and nobody’s told who. Score by guessing how many of you have.',
+  hearts: 'Write something about one of your friends. Everyone votes, and that friend’s vote counts double.',
 }
 
 /** What Inspector Crisp has to say about it */
 export function remark(scene: Scene, name: (id: number) => string): string {
   switch (scene.k) {
     case 'lobby': return 'Nobody’s leaving until I know who did it.'
-    case 'intro': return { mugshots: 'Budget cuts. You’re drawing your own.', statements: 'One of you is lying. Actually, all of you are.', lineup: 'Face forward. No giggling.', story: 'Separate rooms, please.' }[scene.round]
+    case 'intro': return ({ mugshots: 'Budget cuts. You’re drawing your own.', statements: 'One of you is lying. Actually, all of you are.', lineup: 'Face forward. No giggling.', story: 'Separate rooms, please.',
+      alibis: 'This had better be good.', mole: 'One of you isn’t who they think they are.', ownup: 'It’ll feel better once it’s out.', never: 'I’m sending the constable out for this bit.', hearts: 'Love is a serious offence.' } satisfies Record<Round, string>)[scene.round]
     case 'draw': return 'The nose is always harder than you think.'
     case 'poster': return `I’d know ${name(scene.sitter)} anywhere.`
     case 'best': return scene.shown ? 'That one’s going on my fridge.' : 'Which of these goes up in the station?'
@@ -23,6 +31,14 @@ export function remark(scene: Scene, name: (id: number) => string): string {
     case 'statement': return `${name(scene.suspect)}, stop looking at the exit.`
     case 'revealed': return scene.options.find((o) => o.truth)?.voters.length || scene.knew.length ? 'So somebody does listen.' : 'And you call yourselves friends.'
     case 'lineup': return !scene.shown ? 'Take your time. They can’t see you.' : scene.top.length ? 'I thought as much.' : 'No two of you agree. Marvellous.'
+    case 'gag': return scene.subject === null ? 'I’ve heard them all. Try me.' : `${name(scene.subject)}, you may want to sit down.`
+    case 'judge': return 'I’m not laughing. This is my face.'
+    case 'judged': return 'I’ll be using that one myself.'
+    case 'own': return 'Just between us.'
+    case 'owned': return !scene.count ? 'Not one of you. I don’t believe it.' : scene.count === scene.of ? 'All of you. I need a lie-down.' : 'I’ll find out who.'
+    case 'cover': return 'Eyes on your own paper.'
+    case 'hunt': return 'Somebody here is sweating.'
+    case 'caught': return scene.votes.filter((v) => v.pick === scene.mole).length * 2 >= scene.answers.length - 1 ? 'Take them downstairs.' : 'Right under your noses.'
     case 'story': return 'No signals. I can see your feet.'
     case 'told': return scene.matches === scene.rows.length ? 'That’s suspicious. Well done.' : scene.matches >= scene.rows.length / 2 ? 'Close enough for a jury.' : 'Have you two met?'
     case 'end': return 'No charges. Go home, the lot of you.'
@@ -35,6 +51,8 @@ export function roundOf(scene: Scene): string {
     case 'draw': case 'poster': case 'best': return ROUND_NAMES.mugshots
     case 'truths': case 'bluffs': case 'statement': case 'revealed': return ROUND_NAMES.statements
     case 'lineup': return ROUND_NAMES.lineup
+    case 'gag': case 'judge': case 'judged': case 'own': case 'owned': return ROUND_NAMES[scene.round]
+    case 'cover': case 'hunt': case 'caught': return ROUND_NAMES.mole
     case 'story': case 'told': return ROUND_NAMES.story
     default: return ''
   }
@@ -101,6 +119,33 @@ export function buildScene(show: Show, lobby: () => HTMLElement): HTMLElement {
         return row
       })) : el('p', '', 'Nobody would say.'))
     }
+    case 'gag': return el('div', 'big', el('h2', '', scene.question), el('p', '', scene.subject === null ? 'Everyone’s thinking up an excuse.' : `Everyone but ${name(scene.subject)} is writing.`))
+    case 'judge': return el('div', 'votes', el('h2', '', scene.question), el('div', 'claims jokes', ...scene.options.map((o, i) => step(el('div', 'claim', el('b', '', o)), i))))
+    case 'judged': {
+      const most = Math.max(0, ...scene.options.map((o) => o.voters.length))
+      return el('div', 'votes', el('h2', '', scene.question), el('div', 'claims jokes', ...scene.options.map((o, i) => step(
+        el('div', most && o.voters.length === most ? 'claim won' : 'claim', el('b', '', o.text), el('small', '', listed(o.by.map(name))),
+          el('div', '', ...o.voters.map((v) => chip(v, v === scene.subject ? ' counts double' : '')))), i))))
+    }
+    case 'own': return el('div', 'big', el('small', '', `${scene.n} of ${scene.of}`), el('h2', '', scene.question), el('p', '', 'Answer in secret, then guess how many said yes.'))
+    case 'owned': {
+      const near = [...scene.guesses].sort((a, b) => Math.abs(a.guess - scene.count) - Math.abs(b.guess - scene.count)).filter((g) => Math.abs(g.guess - scene.count) < 2)
+      const spot = near.filter((g) => g.guess === scene.count), close = near.filter((g) => g.guess !== scene.count)
+      return el('div', 'big', el('h2', '', scene.question), el('strong', 'total', String(scene.count)), el('p', '', scene.of ? `of the ${scene.of} who answered` : 'Nobody would say.'),
+        spot.length ? el('p', 'guessers', 'Spot on: ', ...spot.map((g) => chip(g.who))) : null,
+        close.length ? el('p', 'guessers', 'One out: ', ...close.map((g) => chip(g.who))) : null)
+    }
+    case 'cover': return big('One of you is the mole', 'Everyone’s answering a question. One of you has a different one, and doesn’t know it.')
+    case 'hunt': case 'caught': {
+      const shown = scene.k === 'caught' ? scene : null
+      return el('div', 'votes', el('h2', '', scene.question), el('p', '', shown ? `${name(shown.mole)} was asked: ${shown.other}` : 'Whose answer doesn’t fit? Talk it over, then vote.'),
+        el('div', 'tally answers', ...scene.answers.map((a, i) => {
+          const row = step(el('div', shown?.mole === a.who ? 'row top' : 'row', el('b', '', name(a.who)), el('span', '', a.text ?? 'No answer'),
+            el('div', '', ...(shown?.votes ?? []).filter((v) => v.pick === a.who).map((v) => chip(v.by)))), i)
+          row.style.setProperty('--c', player(a.who)?.colour ?? '#888')
+          return row
+        })))
+    }
     case 'told': return el('div', 'votes', el('h2', '', listed(scene.group.map(name))),
       el('div', 'story', ...scene.rows.map((r, i) => step(el('div', r.match ? 'row match' : 'row', el('span', '', r.question),
         el('div', '', ...r.answers.map((a) => (a.said === null ? el('span', 'chip none', 'No answer') : chip(a.said))))), i))),
@@ -154,7 +199,7 @@ export class Lineup {
 
   update(show: Show) {
     const { scene } = show
-    const spotlight = scene.k === 'statement' || scene.k === 'revealed' ? [scene.suspect] : scene.k === 'poster' ? [scene.sitter] : scene.k === 'told' ? scene.group : scene.k === 'lineup' ? scene.top : []
+    const spotlight = scene.k === 'statement' || scene.k === 'revealed' ? [scene.suspect] : scene.k === 'poster' ? [scene.sitter] : scene.k === 'told' ? scene.group : scene.k === 'lineup' ? scene.top : scene.k === 'caught' ? [scene.mole] : (scene.k === 'gag' || scene.k === 'judged') && scene.subject !== null ? [scene.subject] : []
     const order = scene.k === 'end' ? scene.ranking : null
     for (const [id, { node }] of this.known) if (!show.players.some((p) => p.id === id)) { node.remove(); this.known.delete(id) }
     for (const p of show.players) {

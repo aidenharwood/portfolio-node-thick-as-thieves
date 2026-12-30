@@ -4,5 +4,5 @@ import { defineConfig } from 'vite'
 export default defineConfig({
   base: './',
   build: { target: 'es2022' },
-  server: { port: 5210, proxy: { '/ws': { target: 'ws://127.0.0.1:7490', ws: true } } },
+  server: { port: 5210, proxy: { '/ws': { target: 'ws://127.0.0.1:7490', ws: true }, '/nearby': 'http://127.0.0.1:7490' } },
 })

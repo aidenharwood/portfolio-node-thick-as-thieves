@@ -11,6 +11,8 @@ export type ToServer =
   /** Opens a lobby, or takes back one this browser had */
   | { t: 'host'; code?: string; secret?: string }
   | { t: 'join'; code: string }
+  /** Lists the lobby for people on the same internet connection, or takes it off again if players is -1 */
+  | { t: 'near'; name: string; players: number }
   /** `to` is a guest's number. Guests can only write to their host, so theirs is ignored. */
   | { t: 'to'; to: number; data: Signal }
 
@@ -21,5 +23,8 @@ export type FromServer =
   /** A guest closed their connection to the server. They may still be connected to the host. */
   | { t: 'gone'; from: number }
   | { t: 'error'; text: string }
+
+/** A lobby on the same internet connection. `name` is whoever opened it, or empty. */
+export interface Nearby { code: string; name: string; players: number }
 
 export const MAX_MESSAGE = 96 * 1024

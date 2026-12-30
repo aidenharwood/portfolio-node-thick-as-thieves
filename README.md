@@ -1,11 +1,20 @@
 # Thick as Thieves
 
-A party game for three to eight friends, in the browser. One big screen, everyone's phone, and a detective who wants to know how well you all know each other. A game takes about 15 minutes.
+A party game for three to eight friends, in the browser. One big screen, everyone's phone, and a detective who wants to know how well you all know each other. A game takes about 20 minutes.
 
-1. **Mugshots.** Draw the friend you're given and say what they're wanted for. Vote for the best poster. Your drawing is their face for the rest of the game.
-2. **False statements.** Tell the truth about yourself, make things up about your friends, then spot what's real.
-3. **The line-up.** Who's most likely to befriend a pigeon? Score by thinking like everyone else.
-4. **Get your story straight.** The two people who seem to know each other least are paired up and questioned apart. Score every time your stories match.
+Every game opens and closes the same way, with three rounds in between. Playing again brings the ones you haven't had.
+
+| Round | What happens |
+|---|---|
+| **Mugshots** (always first) | Draw the friend you're given and say what they're wanted for. Your drawing is their face for the rest of the game. |
+| **False statements** | Tell the truth about yourself, make things up about your friends, then spot what's real. |
+| **The line-up** | Who's most likely to befriend a pigeon? Score by thinking like everyone else. |
+| **Alibis** | Write the best excuse for something ridiculous, and vote for your favourite. |
+| **The mole** | Everyone answers the same question, except one person who was quietly asked another. Work out who. |
+| **Own up** | Say in secret whether you've done it, then guess how many have. |
+| **Get your story straight** (always last) | The people who seem to know each other least are paired up and questioned apart. Score every time your stories match. |
+
+**Adult rounds** are off unless somebody ticks them in the lobby, and everyone there is told. They add **Never have I ever** and **Lonely hearts**, play two of the others, and mix ruder questions into those.
 
 It ends with a pinboard: a string between everyone who knew something about each other, and the pair who are thick as thieves.
 
@@ -48,11 +57,12 @@ The game is peer to peer. The browser that starts it runs the rules, and everyon
 
 Some networks, mostly mobile and office ones, don't allow direct connections. A player who can't connect within seven seconds plays through the server instead, which passes their messages on without reading or keeping them.
 
+- **Games near you.** Browsers can't look for devices around them, so the title screen asks the server for lobbies opened from the same internet connection. At home that's everyone on the Wi-Fi. People sharing an office, a campus or some mobile networks would see each other's too, so the lobby has a switch for it. A phone on mobile data won't see a lobby on Wi-Fi, and nor will a device using IPv4 when the host uses IPv6. The code always works.
 - **Addresses.** Direct connections mean the host's browser and the players' browsers learn each other's IP addresses, so share codes with people you know. Browsers find their own public address by asking Cloudflare's STUN server.
 - **Trust.** The host's browser knows every answer, so a determined host could cheat. Other players are only sent what they should see.
 - **Dropping out.** Players keep their place if their phone locks or they refresh. The host can refresh too, and the game carries on where it was. If the host closes the tab, it's over.
 
-To add prompts, edit `src/game/prompts.ts`. In a question, `@` is the person's name.
+To add prompts, edit `src/game/prompts.ts`. In a question, `@` is the person's name. The lists ending in `_ADULT` only come up with adult rounds on.
 
 ## Deploy it
 

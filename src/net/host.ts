@@ -1,9 +1,9 @@
 import { Engine, newState, type State } from '../game/engine.ts'
-import type { ToGuest, ToHost } from '../game/types.ts'
+import { MAX_PLAYERS, type Options, type ToGuest, type ToHost } from '../game/types.ts'
 import { Link } from './link.ts'
 import { Switchboard } from './signal.ts'
 
-const SAVE = 'thick-as-thieves.host'
+const SAVE = 'thick-as-thieves.host.2'
 const SILENCE = 12_000
 
 interface Guest { link: Link<ToHost, ToGuest>; player: number | null; sent: Set<string> }
@@ -28,6 +28,8 @@ export class Host {
   private readonly board = new Switchboard()
   private readonly guests = new Map<number, Guest>()
   private secret = ''
+  /** What the server last heard about listing this lobby */
+  private listed = ''
   private timers: number[] = []
   private stopped = false
 
@@ -55,6 +57,8 @@ export class Host {
       else if (m.t === 'gone') { const g = this.guests.get(m.from); if (g?.link.relayed) g.link.close() }
       else if (m.t === 'hosting') {
         this.secret = m.secret
+        this.listed = ''
+        this.list()
         if (this.engine.s.code !== m.code) { this.engine.s.code = m.code; this.changed() }
       }
     }
@@ -129,7 +133,7 @@ export class Host {
     if (m.t === 'do') { if (!engine.answer(player, m.key, m.value)) return }
     else if (m.t === 'swap') { if (!engine.swap(player, m.key)) return }
     else if (engine.lead !== player) return
-    else if (m.t === 'slow') engine.setSlow(m.on === true)
+    else if (m.t === 'set') engine.set(m.what, m.on === true)
     else if (m.t === 'start' || m.t === 'again') engine.start(now)
     else if (m.t === 'hurry') engine.hurry(now)
     else return
@@ -148,7 +152,7 @@ export class Host {
   // The big screen's own buttons
   start() { this.engine.start(Date.now()); this.changed() }
   hurry() { this.engine.hurry(Date.now()); this.changed() }
-  slow(on: boolean) { this.engine.setSlow(on); this.changed() }
+  set(what: keyof Options, on: boolean) { this.engine.set(what, on); this.changed() }
   remove(player: number) {
     if (this.engine.s.step.k !== 'lobby') return
     for (const g of [...this.guests.values()]) if (g.player === player) { g.player = null; g.link.send({ t: 'no', text: 'The host took you off the list. Join again if that was a mistake.' }); setTimeout(() => g.link.close(), 300) }
@@ -156,7 +160,19 @@ export class Host {
     this.changed()
   }
 
+  /** Keeps the server's list for people nearby up to date. A lobby's on it until the game starts or it's full. */
+  private list() {
+    const { step, settings, players } = this.engine.s
+    const open = settings.near && step.k === 'lobby' && players.length < MAX_PLAYERS
+    const entry = { t: 'near', name: open ? (players[0]?.name ?? '') : '', players: open ? players.length : -1 } as const
+    const key = JSON.stringify(entry)
+    if (key === this.listed || !this.board.open) return
+    this.listed = key
+    this.board.send(entry)
+  }
+
   private changed() {
+    this.list()
     const show = this.engine.show(Date.now())
     const gallery = this.engine.gallery()
     for (const guest of this.guests.values()) {

@@ -12,6 +12,9 @@ export function parseMessage(raw: string): ToServer | null {
       return text(m.code, 8) && text(m.secret, 64) && m.secret.length >= 16 ? { t: 'host', code: m.code, secret: m.secret } : { t: 'host' }
     case 'join':
       return text(m.code, 8) ? { t: 'join', code: m.code } : null
+    case 'near':
+      return text(m.name, 48) && Number.isInteger(m.players) && (m.players as number) >= -1 && (m.players as number) <= 99
+        ? { t: 'near', name: m.name.replace(/\p{C}/gu, ''), players: m.players as number } : null
     case 'to': {
       const data = parseSignal(m.data)
       return data ? { t: 'to', to: Number.isInteger(m.to) ? (m.to as number) : 0, data } : null

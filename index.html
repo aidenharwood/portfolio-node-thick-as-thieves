@@ -15,9 +15,13 @@
       <div class="pitch">
         <h1>Thick as Thieves</h1>
         <p>You’ve all been brought in for questioning. Draw your friends’ mugshots, lie about them under oath, and find out who really knows who.</p>
-        <p class="small">3 to 8 players, about 15 minutes.</p>
+        <p class="small">3 to 8 players, about 20 minutes.</p>
       </div>
       <div id="ways">
+        <section id="nearby" class="paper" aria-live="polite" hidden>
+          <h2>Games near you</h2>
+          <div id="nearby-list"></div>
+        </section>
         <form id="join" class="paper" autocomplete="off">
           <h2>Join a game</h2>
           <label><span>Code</span><input id="code" class="code" maxlength="4" spellcheck="false" autocapitalize="characters" autocorrect="off" enterkeyhint="next" placeholder="BXKT" /></label>

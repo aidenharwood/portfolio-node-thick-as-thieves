@@ -1,12 +1,13 @@
 import { randomBytes, randomInt } from 'node:crypto'
 import { isCode, makeCode } from '../shared/lobbyCode.ts'
-import type { FromServer, Signal } from '../shared/protocol.ts'
+import type { FromServer, Nearby, Signal } from '../shared/protocol.ts'
 
 /** Just enough of a WebSocket to talk to */
-export interface Line { send(message: FromServer): void }
-interface Room { code: string; secret: string; host: Line | null; guests: Map<number, Line>; emptySince: number }
+export interface Line { send(message: FromServer): void; place?: string | null }
+interface Room { code: string; secret: string; host: Line | null; guests: Map<number, Line>; emptySince: number; near: { name: string; players: number } | null }
 
 const MAX_GUESTS = 16
+const MAX_NEARBY = 6
 /** How long a code outlives its host's connection */
 const GRACE = 10 * 60_000
 
@@ -31,7 +32,7 @@ export class Rooms {
       const reclaim = code && secret && isCode(code) && !this.rooms.has(code)
       let fresh = reclaim ? code : makeCode(random)
       while (this.rooms.has(fresh)) fresh = makeCode(random)
-      room = { code: fresh, secret: reclaim ? secret : randomBytes(16).toString('hex'), host: null, guests: new Map(), emptySince: 0 }
+      room = { code: fresh, secret: reclaim ? secret : randomBytes(16).toString('hex'), host: null, guests: new Map(), emptySince: 0, near: null }
       this.rooms.set(fresh, room)
     }
     if (room.host) this.seats.delete(room.host)
@@ -54,6 +55,19 @@ export class Rooms {
     this.seats.set(line, { room, id })
     line.send({ t: 'joined' })
     return true
+  }
+
+  /** A host asking for its lobby to be listed, or not */
+  near(line: Line, name: string, players: number) {
+    const seat = this.seats.get(line)
+    if (seat?.id === 0) seat.room.near = players < 0 ? null : { name, players }
+  }
+
+  nearby(place: string | null): Nearby[] {
+    if (!place) return []
+    const found: Nearby[] = []
+    for (const { code, host, near } of this.rooms.values()) if (near && host?.place === place) found.push({ code, ...near })
+    return found.slice(-MAX_NEARBY).reverse()
   }
 
   pass(line: Line, to: number, data: Signal) {

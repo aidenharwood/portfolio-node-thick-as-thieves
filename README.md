@@ -1,8 +1,8 @@
 # Thick as Thieves
 
-A party game for three to eight friends, in the browser. One big screen, everyone's phone, and a detective who wants to know how well you all know each other. A game takes about 20 minutes.
+A party game for three to eight friends, in the browser. One big screen, everyone's phone, and a detective who wants to know how well you all know each other. Whoever starts it picks how long it goes on: short is 4 rounds (about 10 minutes), medium is 6 (15) and long is 10 (25). Those times are estimates.
 
-Every game opens and closes the same way, with three rounds in between. Playing again brings the ones you haven't had.
+Every game opens and closes the same way, with drawing rounds and the other sort in between, turn about. Playing again brings the ones you haven't had.
 
 | Round | What happens |
 |---|---|
@@ -12,9 +12,19 @@ Every game opens and closes the same way, with three rounds in between. Playing 
 | **Alibis** | Write the best excuse for something ridiculous, and vote for your favourite. |
 | **The mole** | Everyone answers the same question, except one person who was quietly asked another. Work out who. |
 | **Own up** | Say in secret whether you've done it, then guess how many have. |
+| **Crack the safe** | Everyone has a dial to set, but the number is on somebody else's screen. Shout. Wrong ones cost everybody five seconds. |
+| **Split the loot** | Share or steal, in secret. One thief takes the lot, but two or more get nothing. |
+| **Photofit** (drawing) | Three people draw each suspect: head, body, then legs, seeing only the edge of the bit before. Then pick the guiltiest. |
+| **The rumour mill** (drawing) | Draw a rumour, pass it on, describe what you're given, pass it on. Then see what became of it. |
+| **The forger** (drawing) | Everyone draws the same thing, except one person who was quietly asked for something else. Work out who. |
+| **In disguise** (drawing) | Draw a disguise on top of a friend's mugshot. They wear it for the rest of the game. |
+| **One line each** (drawing) | Everyone adds a line at a time to the same picture, except that one person hasn't been told what it is. Work out who. |
+| **Finish the evidence** (drawing) | Everyone turns the same squiggle into something, and names it. Vote for the best. |
 | **Get your story straight** (always last) | The people who seem to know each other least are paired up and questioned apart. Score every time your stories match. |
 
-**Adult rounds** are off unless somebody ticks them in the lobby, and everyone there is told. They add **Never have I ever** and **Lonely hearts**, play two of the others, and mix ruder questions into those.
+**Adult rounds** are off unless somebody ticks them in the lobby, and everyone there is told. They put **Never have I ever** and **Lonely hearts** in place of some of the others (just one of them in a short game), and mix ruder questions into the talking.
+
+**Ties** for first place are broken by Inspector Crisp, who gets a vote of their own. Even numbers of players would otherwise split down the middle a lot.
 
 It ends with a pinboard: a string between everyone who knew something about each other, and the pair who are thick as thieves.
 

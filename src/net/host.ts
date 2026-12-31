@@ -1,9 +1,9 @@
 import { Engine, newState, type State } from '../game/engine.ts'
-import { MAX_PLAYERS, type Options, type ToGuest, type ToHost } from '../game/types.ts'
+import { MAX_PLAYERS, type Length, type Options, type ToGuest, type ToHost } from '../game/types.ts'
 import { Link } from './link.ts'
 import { Switchboard } from './signal.ts'
 
-const SAVE = 'thick-as-thieves.host.2'
+const SAVE = 'thick-as-thieves.host.4'
 const SILENCE = 12_000
 
 interface Guest { link: Link<ToHost, ToGuest>; player: number | null; sent: Set<string> }
@@ -133,7 +133,7 @@ export class Host {
     if (m.t === 'do') { if (!engine.answer(player, m.key, m.value)) return }
     else if (m.t === 'swap') { if (!engine.swap(player, m.key)) return }
     else if (engine.lead !== player) return
-    else if (m.t === 'set') engine.set(m.what, m.on === true)
+    else if (m.t === 'set') engine.set(m.what, m.to)
     else if (m.t === 'start' || m.t === 'again') engine.start(now)
     else if (m.t === 'hurry') engine.hurry(now)
     else return
@@ -152,7 +152,7 @@ export class Host {
   // The big screen's own buttons
   start() { this.engine.start(Date.now()); this.changed() }
   hurry() { this.engine.hurry(Date.now()); this.changed() }
-  set(what: keyof Options, on: boolean) { this.engine.set(what, on); this.changed() }
+  set(what: keyof Options, to: boolean | Length) { this.engine.set(what, to); this.changed() }
   remove(player: number) {
     if (this.engine.s.step.k !== 'lobby') return
     for (const g of [...this.guests.values()]) if (g.player === player) { g.player = null; g.link.send({ t: 'no', text: 'The host took you off the list. Join again if that was a mistake.' }); setTimeout(() => g.link.close(), 300) }
@@ -174,10 +174,9 @@ export class Host {
   private changed() {
     this.list()
     const show = this.engine.show(Date.now())
-    const gallery = this.engine.gallery()
     for (const guest of this.guests.values()) {
       if (guest.player === null) continue
-      for (const { id, art } of gallery) if (!guest.sent.has(id)) { guest.sent.add(id); guest.link.send({ t: 'art', id, art }) }
+      for (const { id, art } of this.engine.gallery(guest.player)) if (!guest.sent.has(id)) { guest.sent.add(id); guest.link.send({ t: 'art', id, art }) }
       guest.link.send({ t: 'view', you: guest.player, telly: this.telly, show, hand: this.engine.hand(guest.player) })
     }
     try { sessionStorage.setItem(SAVE, JSON.stringify({ state: this.engine.s, secret: this.secret, telly: this.telly, at: Date.now() } satisfies Saved)) } catch { /* private window, or full */ }

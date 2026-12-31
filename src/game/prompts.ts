@@ -303,11 +303,85 @@ export const HEARTS: readonly string[] = [
   'What’s the real reason @ is still blocked by an ex?',
 ]
 
+/** The photofit round's suspects. Three people draw each one. */
+export const SUSPECTS: readonly string[] = [
+  'Big Trevor', 'Auntie Knuckles', 'The Biscuit Bandit', 'Slippery Sandra', 'Doctor Elbows', 'The Duchess of Swindon', 'Baby-Face Brian', 'Mad Maureen',
+  'Captain Gravy', 'Fingers McGinty', 'The Goose Whisperer', 'Lord Bin-Day', 'Sweaty Pete', 'Granny Lightning', 'The Phantom Plumber', 'Barry Two-Hats',
+  'Madame Trousers', 'Kevin the Magnificent', 'The Midnight Milkman', 'Professor Crumbs', 'Nigel From Accounts', 'The Hairy Godmother', 'Disco Linda', 'Uncle Danger',
+]
+
+/** What starts each rumour off. @ is one of the players. */
+export const RUMOURS: readonly string[] = [
+  '@ riding a giant snail to work', '@ arresting a snowman', '@ stuck in a cat flap', '@ winning a fight with a goose', '@ stealing the moon', '@ proposing to a cactus',
+  '@ being chased by a sausage', '@ teaching penguins to dance', '@ hiding in a wedding cake', '@ surfing on an ironing board', '@ having tea with a ghost', '@ robbing a bank with a banana',
+  '@ living inside a whale', '@ wrestling an octopus', '@ on a date with a robot', '@ stuck up a tree with a cow', '@ as the king of the pigeons', '@ flying away with too many balloons',
+  '@ cutting a dinosaur’s hair', '@ sold at a car boot sale', '@ juggling hedgehogs', '@ crying over a dropped ice cream', '@ driving a bus full of sheep', '@ haunting a supermarket',
+]
+
+/** Everyone draws the first thing, except the forger, who is quietly asked for the second */
+export const FORGERIES: readonly (readonly [string, string])[] = [
+  ['a hedgehog', 'a pineapple'], ['a snowman', 'a chess pawn'], ['the sun', 'a sunflower'], ['a spider', 'a crab'], ['a jellyfish', 'an umbrella'], ['a wizard', 'a garden gnome'],
+  ['a banana', 'the moon'], ['a ghost', 'an octopus'], ['a doughnut', 'a car tyre'], ['a caterpillar', 'a train'], ['a tree', 'a piece of broccoli'], ['a robot', 'a washing machine'],
+  ['a sheep', 'a cloud'], ['a lighthouse', 'a candle'], ['a snail', 'a cinnamon bun'], ['a cactus', 'a hand waving'], ['a hot air balloon', 'a light bulb'], ['a penguin', 'a waiter'],
+]
+
+/** What somebody's mugshot gets turned into */
+export const DISGUISES: readonly string[] = [
+  'a pirate', 'a very old wizard', 'a cat', 'the king', 'a clown on a bad day', 'a vampire', 'a rock star', 'a baby', 'a Viking', 'a werewolf', 'a posh lady', 'an alien',
+  'a robot', 'a wrestler', 'a chef who’s been in a fire', 'a Christmas tree', 'a detective', 'a goose', 'a cowboy', 'a zombie', 'a mermaid', 'a superhero', 'a scarecrow', 'a hot dog',
+]
+
+/** The shared drawing. Whoever's in the dark is only told the first bit, and has to guess which of the rest it was. */
+export const SCENES: readonly { category: string; things: readonly string[] }[] = [
+  { category: 'an animal', things: ['a giraffe', 'an elephant', 'a crocodile', 'a kangaroo', 'a flamingo', 'a tortoise'] },
+  { category: 'something you eat', things: ['a hamburger', 'an ice cream', 'a slice of pizza', 'a fried egg', 'a birthday cake', 'a pineapple'] },
+  { category: 'a way to get about', things: ['a bicycle', 'a helicopter', 'a tractor', 'a sailing boat', 'a skateboard', 'a submarine'] },
+  { category: 'a building', things: ['a castle', 'a windmill', 'a lighthouse', 'an igloo', 'a church', 'the Eiffel Tower'] },
+  { category: 'something in the kitchen', things: ['a kettle', 'a toaster', 'a frying pan', 'a cheese grater', 'a fridge', 'a whisk'] },
+  { category: 'something you wear', things: ['a top hat', 'a pair of glasses', 'a high heel', 'a bow tie', 'a woolly jumper', 'a welly'] },
+  { category: 'a creature that isn’t real', things: ['a dragon', 'a unicorn', 'a mermaid', 'a ghost', 'the Loch Ness monster', 'a one-eyed giant'] },
+  { category: 'something that makes a noise', things: ['a guitar', 'a drum kit', 'a trumpet', 'an alarm clock', 'a piano', 'a megaphone'] },
+  { category: 'something at the seaside', things: ['a crab', 'a sandcastle', 'a deckchair', 'a shark', 'a palm tree', 'a bucket and spade'] },
+  { category: 'something in the garden', things: ['a snail', 'a wheelbarrow', 'a sunflower', 'a watering can', 'a garden gnome', 'a lawnmower'] },
+  { category: 'somebody’s job', things: ['a firefighter', 'a chef', 'a clown', 'an astronaut', 'a dentist', 'a judge'] },
+  { category: 'something in a bathroom', things: ['a toilet', 'a rubber duck', 'a toothbrush', 'a shower', 'a hairdryer', 'a pair of scales'] },
+]
+
+/** What's on the dials, a list for each safe, getting harder to shout across a room */
+export const SAFES: readonly (readonly (readonly string[])[])[] = [
+  [
+    ['13', '30', '14', '40', '15', '50', '16', '60'],
+    ['17', '70', '18', '80', '19', '90', '71', '81'],
+    ['212', '221', '122', '112', '211', '121', '222', '111'],
+  ],
+  [
+    ['PAIR', 'PEAR', 'BEAR', 'BARE', 'PARE', 'BEER', 'PIER', 'PEER'],
+    ['FLOUR', 'FLOWER', 'FLOOR', 'FLAW', 'FOUR', 'FOR', 'FLYER', 'FLUOR'],
+    ['WHICH', 'WITCH', 'WHITTLE', 'WITTER', 'TWITCH', 'WHAT', 'WATT', 'WET'],
+  ],
+  [
+    ['BAD DAD', 'DAD BAD', 'BED DAD', 'BAD BED', 'DEAD BED', 'BED DEAD', 'DAD DEAD', 'DEAD DAD'],
+    ['RED LORRY', 'YELLOW LORRY', 'RED LOLLY', 'YELLOW LOLLY', 'LORRY RED', 'LOLLY YELLOW', 'LORRY YELLOW', 'LOLLY RED'],
+    ['NO, LEFT', 'KNOW LEFT', 'LEFT, NO', 'NO, RIGHT', 'RIGHT, NO', 'KNOW RIGHT', 'WRITE NO', 'WRITE LEFT'],
+  ],
+]
+
+/** What there is to share, or not */
+export const LOOT: readonly string[] = [
+  'The Duchess’s pearls', 'A lorry full of cheese', 'The office biscuit fund', 'A suitcase of used fivers', 'The mayor’s good hat', 'A solid gold toilet seat',
+  'Nan’s secret savings', 'The raffle prizes', 'A racehorse called Gerald', 'The crown jewels, or a good copy', 'Forty mobility scooters', 'The church roof',
+  'A briefcase nobody dares open', 'The last sausage roll', 'A painting of a sad dog', 'The arcade’s two-pence pieces', 'A very old bottle of wine', 'The tooth fairy’s float',
+]
+
 export const CLEAN = {
   questions: QUESTIONS_CLEAN.length, likely: LIKELY_CLEAN.length, which: WHICH_CLEAN.length,
   alibis: ALIBIS_CLEAN.length, moles: MOLES_CLEAN.length, deeds: DEEDS_CLEAN.length, hearts: 0,
+  suspects: SUSPECTS.length, rumours: RUMOURS.length, forgeries: FORGERIES.length, disguises: DISGUISES.length,
+  scenes: SCENES.length, loot: LOOT.length,
 }
 export const SIZES: typeof CLEAN = {
   questions: QUESTIONS.length, likely: LIKELY.length, which: WHICH.length,
   alibis: ALIBIS.length, moles: MOLES.length, deeds: DEEDS.length, hearts: HEARTS.length,
+  suspects: SUSPECTS.length, rumours: RUMOURS.length, forgeries: FORGERIES.length, disguises: DISGUISES.length,
+  scenes: SCENES.length, loot: LOOT.length,
 }

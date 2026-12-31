@@ -145,7 +145,7 @@ async function hostGame(telly: boolean, saved = null as ReturnType<typeof savedG
   lineup.onRemove = telly ? (id) => opened.remove(id) : null
   opened.onTrouble = trouble
   opened.onChange = () => {
-    for (const { id, art } of opened.engine.gallery()) gallery.set(id, art)
+    for (const { id, art } of opened.engine.gallery(me)) gallery.set(id, art)
     render(opened.engine.show(Date.now()), me === null ? null : opened.engine.hand(me))
   }
   enter(telly ? 'telly' : 'own')
@@ -221,8 +221,10 @@ function render(show: Show, mine: Hand | null) {
   const { mode } = document.body.dataset
   const { scene } = show
   document.body.dataset.scene = scene.k
-  // On our own screens the question takes over, except when the posters are what we're voting on
-  document.body.dataset.asked = String(!!mine && ['draw', 'write', 'pick'].includes(mine.k) && scene.k !== 'best')
+  // On our own screens the question takes over, except when there are pictures to vote on
+  const looking = scene.k === 'best' || scene.k === 'case' || scene.k === 'fits' || (scene.k === 'line' && scene.turn === null) || (scene.k === 'hunt' && scene.round === 'forger')
+  document.body.dataset.looking = String(looking)
+  document.body.dataset.asked = String(!!mine && ['draw', 'write', 'pick'].includes(mine.k) && !looking)
   endsAt = show.left === null ? 0 : performance.now() + show.left
   if (mine) hand.update(mine, show.left, show.settings)
   $('round').textContent = roundOf(scene) || 'Thick as Thieves'
@@ -272,7 +274,7 @@ function lobby(show: Show): HTMLElement {
   } }, 'Copy the invite link')
   const plainAddress = new URL('.', document.baseURI).href.replace(/^https?:\/\//, '').replace(/\/$/, '')
   const words = el('div', 'invite', el('p', '', 'On your phone, scan this or go to ', el('b', '', plainAddress)), el('strong', 'code', show.code), share)
-  const choices = host?.telly ? el('div', 'paper choices', ...starter(enough(show), show.settings, (what, on) => host?.set(what, on), () => { sound.start(); host?.start() }, 'Everyone’s here')) : null
+  const choices = host?.telly ? el('div', 'paper choices', ...starter(enough(show), show.settings, (what, to) => host?.set(what, to), () => { sound.start(); host?.start() }, 'Everyone’s here')) : null
   return el('div', 'lobby', svg(`-2 -2 ${size + 4} ${size + 4}`, `<path d="${dots}" fill="#1b2340"/>`, 'qr') as unknown as HTMLElement, words, choices)
 }
 

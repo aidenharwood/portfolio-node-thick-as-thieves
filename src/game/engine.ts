@@ -1,10 +1,10 @@
-import { ALIBIS, CLEAN, DEEDS, HEARTS, LIKELY, MOLES, QUESTIONS, SIZES, WHICH } from './prompts.ts'
+import { ALIBIS, CLEAN, DEEDS, DISGUISES, FORGERIES, HEARTS, LIKELY, LOOT, MOLES, QUESTIONS, RUMOURS, SAFES, SCENES, SIZES, SUSPECTS, WHICH } from './prompts.ts'
 import {
-  ADULT, ANSWER_LENGTH, ART_NUMBERS, COLOURS, INKS, JOKE_LENGTH, MAX_PLAYERS, MIDDLE, MIN_PLAYERS, NAME_LENGTH, NIBS,
-  type Art, type Bond, type Hand, type Joke, type Options, type PublicPlayer, type Round, type Scene, type Show, type Statement, type StoryRow,
+  ADULT, ANSWER_LENGTH, ART_NUMBERS, COLOURS, CRISP, INKS, JOKE_LENGTH, LENGTHS, MAX_PLAYERS, MIN_PLAYERS, NAME_LENGTH, NIBS, SKETCH, TALK,
+  type Art, type Bond, type Clue, type Hand, type Joke, type Options, type PublicPlayer, type Round, type Scene, type Show, type Statement, type StoryRow,
 } from './types.ts'
 
-export const POINTS = { posterVote: 500, spotted: 1000, knewIt: 1000, known: 250, fooled: 500, agreed: 500, ownedUp: 250, match: 400, perfect: 600, laugh: 400, rumbled: 750, slippery: 500, exact: 750, close: 300 }
+export const POINTS = { posterVote: 500, spotted: 1000, knewIt: 1000, known: 250, fooled: 500, agreed: 500, ownedUp: 250, match: 400, perfect: 600, laugh: 400, rumbled: 750, slippery: 500, exact: 750, close: 300, drewIt: 300, guessed: 500, dial: 100, cracked: 400 }
 
 const LINEUP_QUESTIONS = 5
 const STORY_QUESTIONS = 6
@@ -12,10 +12,18 @@ const BLUFFS = 2
 const JOKES = 2
 const HUNTS = 2
 const DEEDS_ASKED = 4
-/** Rounds between the mugshots and the story */
-const MIDDLES = 3
-/** With adult rounds on, both of those and this many others */
-const MIDDLES_BESIDES_ADULT = 2
+/** How many times round the shared drawing goes */
+const LAPS = 2
+/** Numbers each person has to dial in for one safe */
+const DIALS = 2
+/** What a wrong number costs everybody */
+const WRONG = 5000
+/** Each person's share of the pot, one for each job */
+const STAKES = [100, 200, 300] as const
+const SHARE = 0, STEAL = 1
+const PARTS = ['head', 'body', 'legs'] as const
+/** How many people a rumour goes through, if there are enough */
+const WHISPERS = 4
 /** What somebody says about whether they've done it */
 const YES = 0, NO = 1, PASS = 2
 const SECOND = 1000
@@ -23,8 +31,10 @@ const SECOND = 1000
 const TIMES = {
   intro: 7, draw: 120, poster: 6, best: 25, bested: 8, truths: 75, bluffs: 90, statement: 30, revealed: 11,
   lineup: 20, lined: 8, story: 60, told: 12, gag: 75, judge: 30, judged: 10, own: 35, owned: 8, cover: 45, hunt: 60, caught: 11,
+  mask: 90, part: 60, fits: 35, fitted: 9, forge: 75, sketch: 80, caption: 45, case: 30, cased: 8,
+  line: 20, blame: 50, blamed: 11, doodle: 100, vault: 50, vaulted: 7, loot: 35, looted: 10,
 }
-const ANSWERING = new Set(['draw', 'best', 'truths', 'bluffs', 'statement', 'lineup', 'story', 'gag', 'judge', 'own', 'cover', 'hunt'])
+const ANSWERING = new Set(['draw', 'best', 'truths', 'bluffs', 'statement', 'lineup', 'story', 'gag', 'judge', 'own', 'cover', 'hunt', 'mask', 'part', 'fits', 'sketch', 'caption', 'case', 'line', 'blame', 'doodle', 'vault', 'loot'])
 
 interface Player {
   id: number
@@ -36,17 +46,18 @@ interface Player {
   online: boolean
   playing: boolean
   /** Whose drawing of them has been unveiled */
-  face: number | null
+  face: string | null
   fooled: number
   duped: number
   picked: number
   laughs: number
+  stole: number
 }
 
 type Step =
-  | { k: 'lobby' | 'draw' | 'best' | 'bested' | 'truths' | 'bluffs' | 'story' | 'end' }
+  | { k: 'lobby' | 'draw' | 'best' | 'bested' | 'truths' | 'bluffs' | 'story' | 'end' | 'mask' | 'fits' | 'fitted' | 'blame' | 'blamed' | 'doodle' }
   | { k: 'intro'; round: Round }
-  | { k: 'poster' | 'statement' | 'revealed' | 'lineup' | 'lined' | 'told' | 'gag' | 'judge' | 'judged' | 'own' | 'owned' | 'cover' | 'hunt' | 'caught'; at: number }
+  | { k: 'poster' | 'statement' | 'revealed' | 'lineup' | 'lined' | 'told' | 'gag' | 'judge' | 'judged' | 'own' | 'owned' | 'cover' | 'hunt' | 'caught' | 'part' | 'sketch' | 'caption' | 'case' | 'cased' | 'line' | 'vault' | 'vaulted' | 'loot' | 'looted'; at: number }
 
 /** Everything about a game, as plain JSON, so the host can save it and survive a refresh */
 export interface State {
@@ -67,7 +78,8 @@ export interface State {
   round: Round
   /** Artist to sitter */
   sitters: Record<number, number>
-  arts: Record<number, Art>
+  /** Every drawing. A mugshot is under its artist's number, and the other rounds put a letter first. */
+  arts: Record<string, Art>
   charges: Record<number, string>
   posters: number[]
   posterVotes: Record<number, number>
@@ -90,19 +102,27 @@ export interface State {
   written: Record<number, string>
   jokes: Joke[]
   owns: Record<number, number>
+  /** The order people take turns in, for the rounds that pass things round */
+  ring: number[]
+  /** What each photofit or rumour is, what the shared drawing is of, or what's on the dials */
+  names: string[]
+  /** What's happened to each rumour so far */
+  chains: ({ who: number; art: string | null; text: string | null; voters: number[] } | null)[][]
+  /** What each person has to dial in, how many they've done, and how often they've got one wrong */
+  dials: Record<number, { codes: number[]; set: number; wrong: number }>
   bonds: Record<string, number>
 }
 
 export function newState(code: string): State {
   return {
-    code, game: 0, nextId: 1, serial: 0, settings: { slow: false, adult: false, near: true }, players: [], step: { k: 'lobby' }, endsAt: null, total: 0,
-    used: { questions: [], likely: [], which: [], alibis: [], moles: [], deeds: [], hearts: [] }, plays: {}, plan: [], round: 'mugshots', ...blank(),
+    code, game: 0, nextId: 1, serial: 0, settings: { slow: false, adult: false, length: 'medium', near: true }, players: [], step: { k: 'lobby' }, endsAt: null, total: 0,
+    used: { questions: [], likely: [], which: [], alibis: [], moles: [], deeds: [], hearts: [], suspects: [], rumours: [], forgeries: [], disguises: [], scenes: [], loot: [] }, plays: {}, plan: [], round: 'mugshots', ...blank(),
   }
 }
 function blank() {
   return {
     sitters: {}, arts: {}, charges: {}, posters: [], posterVotes: {}, truths: {}, bluffFor: {}, bluffs: {}, suspects: [],
-    options: [], knew: [], votes: {}, likely: [], groups: [], which: [], answers: {}, asked: [], subjects: [], written: {}, jokes: [], owns: {}, bonds: {},
+    options: [], knew: [], votes: {}, likely: [], groups: [], which: [], answers: {}, asked: [], subjects: [], written: {}, jokes: [], owns: {}, ring: [], names: [], chains: [], dials: {}, bonds: {},
   } satisfies Partial<State>
 }
 
@@ -156,7 +176,7 @@ export class Engine {
     const taken = new Set(s.players.map((p) => p.colour))
     const colour = COLOURS.findIndex((_, i) => !taken.has(i))
     const id = s.nextId++
-    s.players.push({ id, key, name, colour, score: 0, online: true, playing: s.step.k === 'lobby', face: null, fooled: 0, duped: 0, picked: 0, laughs: 0 })
+    s.players.push({ id, key, name, colour, score: 0, online: true, playing: s.step.k === 'lobby', face: null, fooled: 0, duped: 0, picked: 0, laughs: 0, stole: 0 })
     return id
   }
 
@@ -184,22 +204,29 @@ export class Engine {
     s.players = s.players.filter((p) => p.online)
     Object.assign(s, blank())
     s.game++
-    for (const p of s.players) Object.assign(p, { score: 0, playing: true, face: null, fooled: 0, duped: 0, picked: 0, laughs: 0 })
+    for (const p of s.players) Object.assign(p, { score: 0, playing: true, face: null, fooled: 0, duped: 0, picked: 0, laughs: 0, stole: 0 })
     s.plan = this.choose()
     this.go({ k: 'intro', round: 'mugshots' }, now)
   }
 
-  set(what: keyof Options, on: boolean) {
+  set(what: keyof Options, to: unknown) {
     const { s } = this
-    if ((s.step.k === 'lobby' || s.step.k === 'end') && Object.hasOwn(s.settings, what)) s.settings[what] = on
+    if ((s.step.k !== 'lobby' && s.step.k !== 'end') || !Object.hasOwn(s.settings, what)) return
+    if (what !== 'length') s.settings[what] = to === true
+    else if (typeof to === 'string' && Object.hasOwn(LENGTHS, to)) s.settings.length = to as Options['length']
   }
 
   /** Picks the rounds, going for whichever have been played least */
   private choose(): Round[] {
     const { settings, plays } = this.s
-    const least = this.shuffle([...MIDDLE]).sort((a, b) => (plays[a] ?? 0) - (plays[b] ?? 0))
-    const middle: Round[] = settings.adult ? [...least.slice(0, MIDDLES_BESIDES_ADULT), ...ADULT] : least.slice(0, MIDDLES)
-    return ['mugshots', ...this.shuffle(middle), 'story']
+    const least = (from: readonly Round[], count: number) => this.shuffle([...from]).sort((a, b) => (plays[a] ?? 0) - (plays[b] ?? 0)).slice(0, count)
+    const count = LENGTHS[settings.length]
+    // Never more than half of them are adult, and the rest are shared out between drawing and talking
+    const adult = least(ADULT, settings.adult ? count / 2 : 0)
+    const sketch = least(SKETCH, Math.ceil((count - adult.length) / 2))
+    const talk = this.shuffle([...least(TALK, count - adult.length - sketch.length), ...adult])
+    // Turn about, starting with talking because everyone's just been drawing
+    return ['mugshots', ...talk.flatMap((round, i) => (sketch[i] ? [round, sketch[i]] : [round])), 'story']
   }
 
   /** Ends the step in a moment, which leaves browsers time to hand in what people had written so far */
@@ -226,7 +253,7 @@ export class Engine {
     s.step = step
     s.serial++
     s.votes = {}
-    const seconds = (TIMES as Record<string, number>)[step.k]
+    const seconds = (TIMES as Record<string, number>)[step.k === 'cover' && s.round === 'forger' ? 'forge' : step.k]
     s.total = seconds ? seconds * SECOND * (s.settings.slow ? (ANSWERING.has(step.k) ? 2 : 1.5) : 1) : 0
     s.endsAt = seconds ? now + s.total : null
   }
@@ -248,11 +275,55 @@ export class Engine {
         else this.after('mugshots', now)
         break
       case 'best':
-        s.posterVotes = s.votes
+        s.posterVotes = this.settle(s.votes)
         for (const [voter, artist] of pairs(s.posterVotes)) { this.award(artist, POINTS.posterVote); this.bond(voter, artist) }
         this.go({ k: 'bested' }, now)
         break
-      case 'bested': this.after('mugshots', now); break
+      case 'bested': this.after(s.round, now); break
+      case 'mask':
+        s.posters = this.shuffle(Object.keys(s.sitters).map(Number).filter((id) => s.arts[`d${id}`]))
+        for (const id of s.posters) this.player(s.sitters[id]!)!.face = `d${id}`
+        if (s.posters.length >= 3) this.go({ k: 'best' }, now)
+        else this.after('disguise', now)
+        break
+      case 'part':
+        if (step.at + 1 < PARTS.length) this.go({ k: 'part', at: step.at + 1 }, now)
+        else if (this.fits().length > 1) this.go({ k: 'fits' }, now)
+        else this.after('photofit', now)
+        break
+      case 'fits': this.fitted(now); break
+      case 'fitted': this.after('photofit', now); break
+      case 'sketch': case 'caption':
+        if (step.at + 1 < Math.min(WHISPERS, s.ring.length)) this.go({ k: step.k === 'sketch' ? 'caption' : 'sketch', at: step.at + 1 }, now)
+        else this.nextCase(-1, now)
+        break
+      case 'case': this.close(step.at, now); break
+      case 'cased': this.nextCase(step.at, now); break
+      case 'line':
+        if (step.at + 1 < s.ring.length * LAPS) this.go({ k: 'line', at: step.at + 1 }, now)
+        else if (this.lines().length > 1) this.go({ k: 'blame' }, now)
+        else this.after('oneline', now)
+        break
+      case 'blame': this.blame(now); break
+      case 'blamed': this.after('oneline', now); break
+      case 'doodle':
+        s.posters = this.shuffle(this.gang.map((p) => p.id).filter((id) => s.arts[`e${id}`]))
+        if (s.posters.length >= 3) this.go({ k: 'best' }, now)
+        else this.after('evidence', now)
+        break
+      case 'vault':
+        if (this.cracked()) for (const id of s.ring) this.award(id, POINTS.cracked)
+        this.go({ k: 'vaulted', at: step.at }, now)
+        break
+      case 'vaulted':
+        if (step.at + 1 < SAFES.length) this.lock(step.at + 1, now)
+        else this.after('safe', now)
+        break
+      case 'loot': this.divide(step.at, now); break
+      case 'looted':
+        if (step.at + 1 < STAKES.length) this.go({ k: 'loot', at: step.at + 1 }, now)
+        else this.after('loot', now)
+        break
       case 'truths': {
         s.suspects = this.shuffle(this.gang.filter((p) => s.truths[p.id]?.text).map((p) => p.id))
         if (!s.suspects.length) { this.after('statements', now); break }
@@ -349,6 +420,44 @@ export class Engine {
       s.asked = this.deal('moles', HUNTS)
       s.subjects = ids.slice(0, HUNTS)
       this.nextOf('cover', -1, now)
+    } else if (round === 'forger') {
+      s.asked = this.deal('forgeries', HUNTS)
+      s.subjects = ids.slice(0, HUNTS)
+      this.nextOf('cover', -1, now)
+    } else if (round === 'disguise') {
+      const looks = this.deal('disguises', ids.length)
+      s.sitters = {}
+      s.charges = {}
+      ids.forEach((id, i) => { s.sitters[id] = ids[(i + 1) % ids.length]!; s.charges[id] = DISGUISES[looks[i]!]! })
+      this.go({ k: 'mask' }, now)
+    } else if (round === 'photofit') {
+      s.ring = ids
+      s.names = this.deal('suspects', ids.length).map((n) => SUSPECTS[n]!)
+      this.go({ k: 'part', at: 0 }, now)
+    } else if (round === 'rumour') {
+      s.ring = ids
+      // About whoever would otherwise be last to see it, or somebody who never touches it
+      s.names = this.deal('rumours', ids.length).map((n, i) => RUMOURS[n]!.replace('@', this.name(ids.at(i - 1)!)))
+      s.chains = ids.map(() => [])
+      this.go({ k: 'sketch', at: 0 }, now)
+    } else if (round === 'oneline') {
+      const [scene] = this.deal('scenes', 1)
+      s.asked = [scene!]
+      s.names = [this.shuffle([...SCENES[scene!]!.things])[0]!]
+      s.ring = ids
+      // Never whoever goes first, who'd have nothing at all to go on
+      s.subjects = [ids[1 + Math.floor(this.random() * (ids.length - 1))] ?? ids[0]!]
+      this.go({ k: 'line', at: 0 }, now)
+    } else if (round === 'evidence') {
+      s.charges = {}
+      s.arts.q = this.squiggle()
+      this.go({ k: 'doodle' }, now)
+    } else if (round === 'safe') {
+      s.ring = ids
+      this.lock(0, now)
+    } else if (round === 'loot') {
+      s.asked = this.deal('loot', STAKES.length)
+      this.go({ k: 'loot', at: 0 }, now)
     } else if (round === 'ownup' || round === 'never') {
       s.asked = this.deal('deeds', DEEDS_ASKED, round === 'never')
       this.nextOf('own', -1, now)
@@ -366,7 +475,7 @@ export class Engine {
   private unveil(at: number, now: number) {
     const artist = this.s.posters[at]!
     const sitter = this.player(this.s.sitters[artist]!)
-    if (sitter) sitter.face = artist
+    if (sitter) sitter.face = String(artist)
     this.go({ k: 'poster', at }, now)
   }
 
@@ -409,9 +518,15 @@ export class Engine {
     this.go({ k: 'revealed', at }, now)
   }
 
+  /** Inspector Crisp breaks a tie for first place, which even numbers of players get into a lot */
+  private settle(votes: Record<number, number>, fewest = 1, weigh: (voter: number) => number = () => 1): Record<number, number> {
+    const top = topOf(votes, fewest, weigh)
+    return top.length > 1 ? { ...votes, [CRISP]: this.shuffle(top)[0]! } : votes
+  }
+
   private line(at: number, now: number) {
-    const { votes } = this.s
-    for (const pick of Object.values(votes)) this.player(pick)!.picked++
+    for (const pick of Object.values(this.s.votes)) this.player(pick)!.picked++
+    const votes = this.settle(this.s.votes, 2)
     const top = topOf(votes)
     for (const [voter, pick] of pairs(votes)) {
       if (!top.includes(pick)) continue
@@ -435,7 +550,7 @@ export class Engine {
   private laugh(at: number, now: number) {
     const { s } = this
     const { subject } = this.gag(at)
-    for (const [voter, pick] of pairs(s.votes)) {
+    for (const [voter, pick] of pairs(this.settle(s.votes, 1, (voter) => (voter === subject ? 2 : 1)))) {
       const joke = s.jokes[pick]!
       joke.voters.push(voter)
       for (const author of joke.by) {
@@ -473,6 +588,139 @@ export class Engine {
     this.s.votes = votes
   }
 
+  /** Everyone's question first, then the odd one out's */
+  private pair(at: number) { return (this.s.round === 'forger' ? FORGERIES : MOLES)[this.s.asked[at]!]! }
+  /** Where the drawing somebody's adding to, or carrying on from, is kept */
+  private part(fit: number, part: number) { return `p${fit}.${part}` }
+  private fits() { return this.s.ring.map((_, i) => i).filter((i) => PARTS.some((_, part) => this.s.arts[this.part(i, part)])) }
+  /** Who drew any of a photofit */
+  private hands(fit: number) {
+    const { ring, arts } = this.s
+    return PARTS.flatMap((_, part) => (arts[this.part(fit, part)] ? [ring[(fit + part) % ring.length]!] : []))
+  }
+
+  /** With three players everyone drew part of everything, so this scores by agreeing as well as by drawing */
+  private fitted(now: number) {
+    const votes = this.settle(this.s.votes)
+    const [top] = topOf(votes, 1)
+    if (top !== undefined) {
+      for (const [voter, pick] of pairs(votes)) if (pick === top) this.award(voter, POINTS.agreed)
+      for (const artist of this.hands(top)) this.award(artist, POINTS.drewIt)
+      this.eachPair(this.hands(top), (a, b) => this.bond(a, b, 0.5))
+    }
+    this.go({ k: 'fitted' }, now)
+    this.s.votes = votes
+  }
+
+  /** Which rumour somebody has at this step. They move along by one each time. */
+  private chainOf(id: number, at: number) {
+    const { ring } = this.s
+    const i = ring.indexOf(id)
+    return i < 0 ? -1 : (i - at + ring.length) % ring.length
+  }
+  /** The last drawing or description in a rumour, skipping anybody who dropped out */
+  private last(chain: number, what: 'art' | 'text'): string | null {
+    return this.s.chains[chain]!.findLast((link) => link?.[what])?.[what] ?? null
+  }
+  private nextCase(from: number, now: number) {
+    const { chains } = this.s
+    const at = chains.findIndex((chain, i) => i > from && chain.filter(Boolean).length > 1)
+    if (at < 0) this.after('rumour', now)
+    else this.go({ k: 'case', at }, now)
+  }
+  private close(at: number, now: number) {
+    const { s } = this
+    for (const [voter, pick] of pairs(this.settle(s.votes))) {
+      const link = s.chains[at]![pick]!
+      link.voters.push(voter)
+      this.award(link.who, POINTS.laugh)
+      this.player(link.who)!.laughs++
+      this.bond(voter, link.who, 0.5)
+    }
+    this.go({ k: 'cased', at }, now)
+  }
+
+  /** The lines of the shared drawing so far, each kept on its own */
+  private lines() {
+    const { arts, ring } = this.s
+    return Array.from({ length: ring.length * LAPS }, (_, at) => `o${at}`).filter((name) => arts[name])
+  }
+  private blame(now: number) {
+    const { votes, subjects, names, asked } = this.s
+    const mole = subjects[0]!
+    for (const [voter, pick] of pairs(votes)) {
+      if (voter === mole) { if (SCENES[asked[0]!]!.things[pick] === names[0]) this.award(mole, POINTS.guessed) }
+      else if (pick === mole) { this.award(voter, POINTS.rumbled); this.bond(voter, mole) }
+      else { this.award(mole, POINTS.slippery); this.player(mole)!.fooled++; this.player(voter)!.duped++ }
+    }
+    this.go({ k: 'blamed' }, now)
+    this.s.votes = votes
+  }
+
+  /** One wandering line for everyone to make something of */
+  private squiggle(): Art {
+    const between = (from: number, to: number) => Math.round(from + this.random() * (to - from))
+    let x = between(300, 700), y = between(300, 700), turn = this.random() * Math.PI * 2
+    const p = [x, y]
+    for (let i = between(5, 8); i > 0; i--) {
+      turn += (this.random() - 0.5) * 3.4
+      const far = between(140, 300)
+      // Turns back towards the middle instead of running along the edge
+      if (Math.abs(x + Math.cos(turn) * far - 500) > 330) turn = Math.PI - turn
+      if (Math.abs(y + Math.sin(turn) * far - 500) > 330) turn = -turn
+      const inside = (n: number) => Math.round(Math.min(850, Math.max(150, n)))
+      x = inside(x + Math.cos(turn) * far)
+      y = inside(y + Math.sin(turn) * far)
+      p.push(x, y)
+    }
+    return [{ c: 0, w: 1, p }]
+  }
+
+  /** Sets up a safe. Everyone has numbers to dial in, and somebody else is looking at them. */
+  private lock(at: number, now: number) {
+    const { s } = this
+    s.names = [...this.shuffle([...SAFES[at]!])[0]!]
+    s.dials = {}
+    for (const id of s.ring) s.dials[id] = { codes: this.shuffle(s.names.map((_, i) => i)).slice(0, DIALS), set: 0, wrong: 0 }
+    this.go({ k: 'vault', at }, now)
+  }
+  /** Who can see the number somebody needs. If they've gone, the next person along can. */
+  private teller(id: number): number | null {
+    const { ring, dials } = this.s
+    const i = ring.indexOf(id), from = i + 1 + dials[id]!.set
+    const others = ring.map((_, n) => ring[(from + n) % ring.length]!).filter((other) => other !== id)
+    return others.find((other) => this.player(other)?.online) ?? null
+  }
+  private clues(id: number): Clue[] {
+    const { ring, dials, names } = this.s
+    return ring.flatMap((other) => {
+      const p = this.player(other), dial = dials[other]!
+      return p?.online && dial.set < DIALS && this.teller(other) === id ? [{ name: p.name, colour: COLOURS[p.colour]!, say: names[dial.codes[dial.set]!]! }] : []
+    })
+  }
+  private cracked() {
+    const { ring, dials } = this.s
+    const here = ring.filter((id) => this.player(id)?.online)
+    return here.length > 0 && here.every((id) => dials[id]!.set >= DIALS)
+  }
+
+  /** What everybody makes from a job. One thief takes the lot, but two or more get nothing, and leave it to the honest ones. */
+  private haul(at: number): { who: number; steal: boolean; got: number }[] {
+    const choices = pairs(this.s.votes).map(([who, pick]) => ({ who, steal: pick === STEAL }))
+    const thieves = choices.filter((c) => c.steal).length
+    const pot = this.pot(at), honest = Math.max(1, choices.length - thieves)
+    return choices.map((c) => ({ ...c, got: c.steal ? (thieves === 1 ? pot : 0) : thieves === 1 ? 0 : Math.round(pot / honest / 10) * 10 }))
+  }
+  private pot(at: number) { return STAKES[at]! * this.gang.length }
+  private divide(at: number, now: number) {
+    const { votes } = this.s
+    const haul = this.haul(at)
+    for (const { who, steal, got } of haul) { this.award(who, got); if (steal) this.player(who)!.stole++ }
+    if (!haul.some((h) => h.steal)) this.eachPair(haul.map((h) => h.who), (a, b) => this.bond(a, b, 0.25))
+    this.go({ k: 'looted', at }, now)
+    this.s.votes = votes
+  }
+
   /** Puts together the people with the least to show for it so far. An odd one out makes a three. */
   private pairUp(ids: number[]): number[][] {
     const all: { a: number; b: number; n: number }[] = []
@@ -500,7 +748,14 @@ export class Engine {
     for (const { answers } of rows) for (const a of answers) {
       if (a.said !== null && answers.some((b) => b !== a && b.said === a.said)) this.award(a.who, POINTS.match)
     }
-    if (rows.every((r) => r.match)) for (const id of group) this.award(id, POINTS.perfect)
+    // Any two of a three nearly always agree, so the bonus is for matching somebody every single time
+    for (const id of group) {
+      const always = rows.every(({ answers }) => {
+        const mine = answers.find((a) => a.who === id)!.said
+        return mine !== null && answers.some((b) => b.who !== id && b.said === mine)
+      })
+      if (always) this.award(id, POINTS.perfect)
+    }
     this.eachPair(group, (a, b) => {
       const same = this.s.which.filter((_, i) => this.s.answers[a]?.[i] !== undefined && this.s.answers[a][i] === this.s.answers[b]?.[i]).length
       if (same) this.bond(a, b, same * 0.5)
@@ -534,14 +789,89 @@ export class Engine {
       case 'draw': {
         const sitter = s.sitters[id]
         if (sitter === undefined) break
-        if (!s.arts[id]) return { k: 'draw', key: `${key}.art`, sitter: this.name(sitter) }
+        if (!s.arts[id]) return { k: 'draw', key: `${key}.art`, title: `Draw ${this.name(sitter)}`, note: '' }
         if (s.charges[id] === undefined) return { k: 'write', key: `${key}.charge`, title: `What is ${this.name(sitter)} wanted for?`, note: 'It goes on the poster, under your drawing.', hint: 'Eating my crisps', swap: false }
         return { k: 'wait', text: 'Handed in. The ink’s drying.' }
       }
       case 'best': {
         if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
+        if (s.round === 'evidence') return { k: 'pick', key, title: 'Which is the best find?', note: 'You can’t vote for your own.', options: s.posters.flatMap((a, i) => (a === id ? [] : [{ value: a, label: `${exhibit(i)}: ${s.charges[a] ?? UNNAMED}` }])) }
         const options = s.posters.filter((a) => a !== id).map((a) => ({ value: a, label: this.name(s.sitters[a]!), colour: COLOURS[this.player(s.sitters[a]!)?.colour ?? 0] }))
-        return { k: 'pick', key, title: 'Whose poster is the best?', note: 'You can’t vote for the one you drew.', options }
+        return { k: 'pick', key, title: s.round === 'disguise' ? 'Whose disguise is the best?' : 'Whose poster is the best?', note: 'You can’t vote for the one you drew.', options }
+      }
+      case 'mask': {
+        const sitter = s.sitters[id]
+        if (sitter === undefined) break
+        if (s.arts[`d${id}`]) return { k: 'wait', text: 'Their own mother wouldn’t know them.' }
+        return { k: 'draw', key, title: `Disguise ${this.name(sitter)} as ${s.charges[id]}`, note: 'Draw on top of their mugshot.', under: this.artIds([this.player(sitter)?.face ?? null]) }
+      }
+      case 'line': {
+        const mole = id === s.subjects[0], artist = s.ring[step.at % s.ring.length]!
+        const { category } = SCENES[s.asked[0]!]!
+        const secret = mole ? `You’re the only one who doesn’t know what it is. All you get is: ${category}. Blend in.` : `You’re all drawing ${s.names[0]}. One of you doesn’t know that.`
+        if (id !== artist || s.arts[`o${step.at}`]) return { k: 'wait', text: secret }
+        return { k: 'draw', key, title: mole ? 'Your line. Look confident.' : 'Your turn. Add one line.', note: secret, under: this.artIds(this.lines()), pen: INKS.length + p.colour }
+      }
+      case 'blame': {
+        const mole = id === s.subjects[0]
+        if (s.votes[id] !== undefined) return { k: 'wait', text: mole ? 'Now look as if you’re accusing somebody.' : 'Vote’s in.' }
+        if (mole) return { k: 'pick', key, title: 'What were they all drawing?', note: 'You score for working it out, and for not being caught.', options: SCENES[s.asked[0]!]!.things.map((label, value) => ({ value, label })) }
+        return {
+          k: 'pick', key, title: 'Who had no idea what it was?', note: `It was ${s.names[0]}. Look for a line that doesn’t help.`,
+          options: this.gang.filter((q) => q.id !== id && s.ring.includes(q.id)).map((q) => ({ value: q.id, label: q.name, colour: COLOURS[q.colour] })),
+        }
+      }
+      case 'doodle':
+        if (!s.arts[`e${id}`]) return { k: 'draw', key: `${key}.art`, title: 'What’s this going to be?', note: 'Everyone has the same squiggle. Turn it into something.', under: this.artIds(['q']) }
+        if (s.charges[id] === undefined) return { k: 'write', key: `${key}.name`, title: 'What have you found?', note: 'It goes on the label.', hint: 'A badger on holiday', swap: false }
+        return { k: 'wait', text: 'Bagged and labelled.' }
+      case 'vault': {
+        const mine = s.dials[id]
+        if (!mine) break
+        const clues = this.clues(id)
+        if (mine.set >= DIALS) return { k: 'wait', text: clues.length ? 'You’re done. Somebody still needs you.' : 'You’re done. Shout encouragement.', clues }
+        return {
+          k: 'pick', key: `${key}.${mine.set}`, title: `Set your dial (${mine.set + 1} of ${DIALS})`, clues,
+          note: mine.wrong ? `Not that one. That’s ${mine.wrong * WRONG / SECOND} seconds you’ve cost everybody.` : 'Somebody else can see what yours should be. Listen out.',
+          options: s.names.map((label, value) => ({ value, label })),
+        }
+      }
+      case 'loot':
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'It’s done. Keep smiling.' }
+        return {
+          k: 'pick', key, title: 'Share it or steal it?', note: 'Promise whatever you like first. Nobody sees what you pick until everyone has.',
+          options: [{ value: SHARE, label: 'Share it', colour: COLOURS[3] }, { value: STEAL, label: 'Steal it', colour: COLOURS[0] }],
+        }
+      case 'part': {
+        const fit = this.chainOf(id, step.at)
+        if (fit < 0) break
+        if (s.arts[this.part(fit, step.at)]) return { k: 'wait', text: 'Handed in. Somebody else gets the next bit.' }
+        const above = step.at ? this.part(fit, step.at - 1) : null
+        const last = step.at === PARTS.length - 1
+        return {
+          k: 'draw', key, strip: true, title: `Draw the ${PARTS[step.at]} of ${s.names[fit]}`, above: above && s.arts[above] ? this.artId(above) : null,
+          note: `${above && s.arts[above] ? 'Carry on from the lines at the top.' : ''}${last ? '' : ` Go right down to the bottom edge, so the ${PARTS[step.at + 1]} can join on.`}`.trim(),
+        }
+      }
+      case 'fits': {
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
+        return { k: 'pick', key, title: 'Who looks the guiltiest?', note: 'Score by picking the same one as everyone else.', options: this.fits().map((value) => ({ value, label: s.names[value]! })) }
+      }
+      case 'sketch': case 'caption': {
+        const chain = this.chainOf(id, step.at)
+        if (chain < 0) break
+        if (s.chains[chain]![step.at]) return { k: 'wait', text: 'Passed on. It’s somebody else’s problem now.' }
+        if (step.k === 'sketch') return { k: 'draw', key, title: `Draw this: ${this.last(chain, 'text') ?? s.names[chain]}`, note: 'No writing. The next person has to work out what it is.' }
+        const art = this.last(chain, 'art')
+        if (!art) return { k: 'wait', text: 'The trail’s gone cold. Nobody drew you anything.' }
+        return { k: 'write', key, title: 'What’s going on here?', note: 'The next person only gets your words.', hint: 'Say what you see', swap: false, max: JOKE_LENGTH, art: this.artId(art)! }
+      }
+      case 'case': {
+        if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
+        const links = this.links(step.at)
+        const options = links.flatMap(({ link, value }, i) => (link.who === id ? [] : [{ value, label: link.text ?? `Drawing ${links.slice(0, i + 1).filter((l) => l.link.art).length}` }]))
+        if (options.length < 2) return { k: 'wait', text: 'The others are deciding. Look innocent.' }
+        return { k: 'pick', key, title: 'What was the best bit?', note: 'You can’t vote for your own.', options }
       }
       case 'truths': {
         const mine = s.truths[id]
@@ -605,13 +935,21 @@ export class Engine {
       }
       case 'cover': {
         if (s.written[id]) return { k: 'wait', text: 'Got that. Say nothing.' }
-        return { k: 'write', key, title: MOLES[s.asked[step.at]!]![id === s.subjects[step.at] ? 1 : 0], note: 'One of you has a different question, and it might be you.', hint: 'Keep it short', swap: false }
+        const mine = this.pair(step.at)[id === s.subjects[step.at] ? 1 : 0]
+        if (s.round === 'forger') return { k: 'draw', key, title: `Draw ${mine}`, note: 'One of you has something different to draw, and it might be you.' }
+        return { k: 'write', key, title: mine, note: 'One of you has a different question, and it might be you.', hint: 'Keep it short', swap: false }
       }
       case 'hunt': {
         if (s.votes[id] !== undefined) return { k: 'wait', text: 'Vote’s in.' }
-        const mole = id === s.subjects[step.at]
+        const mole = id === s.subjects[step.at], forger = s.round === 'forger'
+        const named = (q: Player) => ({ value: q.id, label: q.name, colour: COLOURS[q.colour] })
+        if (forger) return {
+          k: 'pick', key, title: `Everyone was drawing ${this.pair(step.at)[0]}`,
+          note: mole ? 'You weren’t. You’re the forger! Talk your way out of it, and blame somebody.' : 'Except one of you. Whose drawing is the forgery?',
+          options: this.gang.filter((q) => q.id !== id).map(named),
+        }
         return {
-          k: 'pick', key, title: MOLES[s.asked[step.at]!]![0],
+          k: 'pick', key, title: this.pair(step.at)[0],
           note: mole ? 'That wasn’t your question. You’re the mole! Talk your way out of it, and blame somebody.' : 'That was the question. Whose answer doesn’t fit?',
           options: this.gang.filter((q) => q.id !== id).map((q) => ({ value: q.id, label: `${q.name}: ${s.written[q.id] ?? 'No answer'}`, colour: COLOURS[q.colour] })),
         }
@@ -636,14 +974,28 @@ export class Engine {
     if (!('key' in hand) || hand.key !== key) return false
     if (hand.k === 'draw') {
       const art = checkArt(value)
-      if (!art) return false
-      s.arts[id] = art
+      // The shared drawing takes one line, in your own colour
+      if (!art || (hand.pen !== undefined && art.length !== 1)) return false
+      const chain = step.k === 'sketch' || step.k === 'part' ? this.chainOf(id, step.at) : -1
+      if (step.k === 'line') s.arts[`o${step.at}`] = [{ ...art[0]!, c: hand.pen!, w: 1 }]
+      else if (step.k === 'doodle') s.arts[`e${id}`] = [...s.arts.q!, ...art]
+      else if (step.k === 'mask') s.arts[`d${id}`] = [...(s.arts[this.player(s.sitters[id]!)?.face ?? ''] ?? []), ...art]
+      else if (step.k === 'part') s.arts[this.part(chain, step.at)] = art
+      else if (step.k === 'sketch') {
+        const name = `r${chain}.${step.at}`
+        s.arts[name] = art
+        s.chains[chain]![step.at] = { who: id, art: name, text: null, voters: [] }
+      } else if (step.k === 'cover') {
+        s.arts[`f${step.at}.${id}`] = art
+        s.written[id] = 'A drawing'
+      } else s.arts[id] = art
       return true
     }
     if (hand.k === 'write') {
       const text = tidy(value, hand.max ?? ANSWER_LENGTH)
       if (!plain(text)) return false
-      if (step.k === 'draw') s.charges[id] = text
+      if (step.k === 'draw' || step.k === 'doodle') s.charges[id] = text
+      else if (step.k === 'caption') s.chains[this.chainOf(id, step.at)]![step.at] = { who: id, art: null, text, voters: [] }
       else if (step.k === 'truths') s.truths[id]!.text = text
       else if (step.k === 'gag' || step.k === 'cover') s.written[id] = text
       else s.bluffs[id]![s.bluffFor[id]!.find((who) => s.bluffs[id]![who] === undefined)!] = text
@@ -651,6 +1003,18 @@ export class Engine {
     }
     if (typeof value !== 'number' || !hand.options.some((o) => o.value === value)) return false
     if (step.k === 'story') s.answers[id]!.push(value)
+    else if (step.k === 'vault') {
+      const mine = s.dials[id]!
+      if (mine.codes[mine.set] === value) {
+        const teller = this.teller(id)
+        mine.set++
+        this.award(id, POINTS.dial)
+        if (teller !== null) { this.award(teller, POINTS.dial); this.bond(id, teller, 0.5) }
+      } else {
+        mine.wrong++
+        if (s.endsAt !== null) s.endsAt -= WRONG
+      }
+    }
     else if (step.k === 'own' && s.owns[id] === undefined) s.owns[id] = value
     else s.votes[id] = value
     return true
@@ -666,12 +1030,28 @@ export class Engine {
 
   // ---- What everybody sees ----
 
-  artId(artist: number | null) { return artist === null ? null : `${this.s.game}.${artist}` }
+  artId(name: string | null) { return name === null ? null : `${this.s.game}.${name}` }
 
-  /** Drawings that aren't a secret any more */
-  gallery(): { id: string; art: Art }[] {
-    return this.s.players.flatMap(({ face }) => (face !== null && this.s.arts[face] ? [{ id: this.artId(face)!, art: this.s.arts[face] }] : []))
+  private artIds(names: (string | null)[]) { return names.flatMap((name) => (name !== null && this.s.arts[name] ? [this.artId(name)!] : [])) }
+
+  /** Drawings that aren't a secret any more, and any this person needs for what they're doing */
+  gallery(id: number | null): { id: string; art: Art }[] {
+    const { s } = this
+    const { step } = s
+    const names = new Set(s.players.map((p) => p.face))
+    const all = (start: string) => { for (const name of Object.keys(s.arts)) if (name.startsWith(start)) names.add(name) }
+    if (step.k === 'fits' || step.k === 'fitted') all('p')
+    if (step.k === 'line' || step.k === 'blame' || step.k === 'blamed') all('o')
+    if (step.k === 'doodle') names.add('q')
+    if ((step.k === 'best' || step.k === 'bested') && s.round === 'evidence') all('e')
+    if (step.k === 'case' || step.k === 'cased') all(`r${step.at}.`)
+    if ((step.k === 'hunt' || step.k === 'caught') && s.round === 'forger') all(`f${step.at}.`)
+    const chain = id !== null && (step.k === 'part' || step.k === 'caption') ? this.chainOf(id, step.at) : -1
+    if (chain >= 0) names.add(step.k === 'caption' ? this.last(chain, 'art') : this.part(chain, (step as { at: number }).at - 1))
+    return [...names].flatMap((name) => (name !== null && s.arts[name] ? [{ id: this.artId(name)!, art: s.arts[name] }] : []))
   }
+
+  private links(chain: number) { return this.s.chains[chain]!.flatMap((link, value) => (link ? [{ link, value }] : [])) }
 
   show(now: number): Show {
     const { s } = this
@@ -690,13 +1070,16 @@ export class Engine {
     const { s } = this
     const { step } = s
     const ask = (suspect: number) => QUESTIONS[s.truths[suspect]!.q]!.them.replace('@', this.name(suspect))
-    const poster = (artist: number) => ({ art: this.artId(artist)!, sitter: s.sitters[artist]!, charge: s.charges[artist] ?? 'Refusing to say' })
+    const disguise = s.round === 'disguise'
+    const poster = (artist: number) => (s.round === 'evidence' ? { art: this.artId(`e${artist}`)!, sitter: null, charge: s.charges[artist] ?? UNNAMED } : {
+      art: this.artId(disguise ? `d${artist}` : String(artist))!, sitter: s.sitters[artist]!, charge: disguise ? `as ${s.charges[artist]}` : `for ${s.charges[artist] ?? 'refusing to say'}`,
+    })
     switch (step.k) {
-      case 'poster': return { k: 'poster', ...poster(s.posters[step.at]!) }
+      case 'poster': return { k: 'poster', ...poster(s.posters[step.at]!), sitter: s.sitters[s.posters[step.at]!]! }
       case 'best': case 'bested': {
         const shown = step.k === 'bested'
         return {
-          k: 'best', shown,
+          k: 'best', round: s.round, shown,
           posters: s.posters.map((artist) => ({ ...poster(artist), artist: shown ? artist : 0, voters: shown ? pairs(s.posterVotes).filter(([, a]) => a === artist).map(([v]) => v) : [] })),
         }
       }
@@ -718,10 +1101,53 @@ export class Engine {
         return { k: 'owned', ...asked, count: this.owners, of: this.sworn, guesses: pairs(s.votes).map(([who, guess]) => ({ who, guess })) }
       }
       case 'hunt': case 'caught': {
-        const [question, other] = MOLES[s.asked[step.at]!]!
-        const answers = this.gang.map((p) => ({ who: p.id, text: s.written[p.id] ?? null }))
-        if (step.k === 'hunt') return { k: 'hunt', question, answers }
-        return { k: 'caught', question, other, mole: s.subjects[step.at]!, answers, votes: pairs(s.votes).map(([by, pick]) => ({ by, pick })) }
+        const [question, other] = this.pair(step.at)
+        const { round } = s
+        const answers = this.gang.map((p) => {
+          if (round !== 'forger') return { who: p.id, text: s.written[p.id] ?? null }
+          const name = `f${step.at}.${p.id}`
+          return { who: p.id, text: null, art: s.arts[name] ? this.artId(name) : null }
+        })
+        if (step.k === 'hunt') return { k: 'hunt', round, question, answers }
+        return { k: 'caught', round, question, other, mole: s.subjects[step.at]!, answers, votes: pairs(s.votes).map(([by, pick]) => ({ by, pick })) }
+      }
+      case 'cover': return { k: 'cover', round: s.round }
+      case 'part': return { k: 'part', part: step.at }
+      case 'fits': case 'fitted': {
+        const shown = step.k === 'fitted'
+        return {
+          k: 'fits', shown, top: shown ? topOf(s.votes, 1) : [],
+          fits: this.fits().map((fit) => ({
+            name: s.names[fit]!, parts: PARTS.map((_, part) => { const name = this.part(fit, part); return s.arts[name] ? this.artId(name) : null }),
+            artists: shown ? this.hands(fit) : [], voters: shown ? pairs(s.votes).filter(([, pick]) => pick === fit).map(([by]) => by) : [],
+          })),
+        }
+      }
+      case 'sketch': case 'caption': return { k: 'whisper', drawing: step.k === 'sketch', n: step.at + 1, of: Math.min(WHISPERS, s.ring.length) }
+      case 'case': case 'cased': {
+        const shown = step.k === 'cased'
+        return {
+          k: 'case', shown, prompt: s.names[step.at]!, n: step.at + 1, of: s.chains.length,
+          links: this.links(step.at).map(({ link }) => ({ who: shown ? link.who : null, art: this.artId(link.art), text: link.text, voters: link.voters })),
+        }
+      }
+      case 'line': case 'blame': case 'blamed': {
+        const { category, things } = SCENES[s.asked[0]!]!
+        const mole = s.subjects[0]!, votes = pairs(s.votes)
+        return {
+          k: 'line', category, lines: this.artIds(this.lines()), of: s.ring.length * LAPS,
+          turn: step.k === 'line' ? s.ring[step.at % s.ring.length]! : null, n: step.k === 'line' ? step.at + 1 : s.ring.length * LAPS,
+          shown: step.k === 'blamed' ? { mole, thing: s.names[0]!, guess: things[s.votes[mole] ?? -1] ?? null, votes: votes.filter(([by]) => by !== mole).map(([by, pick]) => ({ by, pick })) } : null,
+        }
+      }
+      case 'doodle': return { k: 'doodle', art: this.artId('q')! }
+      case 'vault': case 'vaulted': return {
+        k: 'vault', n: step.at + 1, of: SAFES.length, each: DIALS, open: step.k === 'vaulted' ? this.cracked() : null,
+        dials: s.ring.map((who) => ({ who, set: s.dials[who]!.set })), wrong: s.ring.reduce((n, who) => n + s.dials[who]!.wrong, 0),
+      }
+      case 'loot': case 'looted': {
+        const shown = step.k === 'looted'
+        return { k: 'loot', what: LOOT[s.asked[step.at]!]!, pot: this.pot(step.at), n: step.at + 1, of: STAKES.length, shown, choices: shown ? this.haul(step.at) : [] }
       }
       case 'story': return { k: 'story', groups: s.groups }
       case 'told': {
@@ -733,7 +1159,7 @@ export class Engine {
         const bonds = this.bondList()
         return { k: 'end', ranking: this.ranking().map((p) => p.id), bonds, closest: bonds[0] ?? null, awards: this.awards() }
       }
-      case 'intro': return { k: 'intro', round: step.round }
+      case 'intro': return { k: 'intro', round: step.round, n: s.plan.indexOf(step.round) + 1, of: s.plan.length }
       default: return { k: step.k }
     }
   }
@@ -748,7 +1174,7 @@ export class Engine {
   }
 
   private awards() {
-    const most = (of: 'fooled' | 'duped' | 'picked' | 'laughs', title: string, why: (n: number) => string) => {
+    const most = (of: 'fooled' | 'duped' | 'picked' | 'laughs' | 'stole', title: string, why: (n: number) => string) => {
       const best = [...this.gang].sort((a, b) => b[of] - a[of])[0]
       return best && best[of] > 1 ? [{ title, who: best.id, why: why(best[of]) }] : []
     }
@@ -757,13 +1183,14 @@ export class Engine {
       ...most('laughs', 'Class clown', (n) => `Won ${n} votes for being funny`),
       ...most('duped', 'Believes anything', (n) => `Fell for ${n} lies`),
       ...most('picked', 'The usual suspect', (n) => `Picked out ${n} times in the line-up`),
+      ...most('stole', 'Light-fingered', (n) => `Stole from friends ${n} times`),
     ]
   }
 
   // ---- Odds and ends ----
 
   private award(id: number, points: number) { const p = this.player(id); if (p) p.score += points }
-  private bond(a: number, b: number, n = 1) { if (a !== b) this.s.bonds[bondKey(a, b)] = (this.s.bonds[bondKey(a, b)] ?? 0) + n }
+  private bond(a: number, b: number, n = 1) { if (a !== b && a !== CRISP && b !== CRISP) this.s.bonds[bondKey(a, b)] = (this.s.bonds[bondKey(a, b)] ?? 0) + n }
   private eachPair(ids: number[], then: (a: number, b: number) => void) {
     ids.forEach((a, i) => { for (const b of ids.slice(i + 1)) then(a, b) })
   }
@@ -780,7 +1207,7 @@ export class Engine {
   /** Picks prompts that haven't come up yet, starting over when they run out. With adult rounds on, about half are adult ones. */
   private deal(kind: keyof typeof SIZES, count: number, onlyAdult = false): number[] {
     const clean = CLEAN[kind], size = SIZES[kind]
-    const adult = onlyAdult || !clean ? count : this.s.settings.adult && kind !== 'deeds' ? Math.floor(count / 2 + this.random()) : 0
+    const adult = onlyAdult || !clean ? count : this.s.settings.adult && kind !== 'deeds' && size > clean ? Math.floor(count / 2 + this.random()) : 0
     return this.shuffle([...this.draw(kind, 0, clean, count - adult), ...this.draw(kind, clean, size, adult)])
   }
 
@@ -799,12 +1226,16 @@ export class Engine {
   }
 }
 
+const UNNAMED = 'Nobody knows what it is'
+/** Exhibits go by letter */
+const exhibit = (i: number) => String.fromCharCode(65 + i)
+
 const pairs = (votes: Record<number, number>): [number, number][] => Object.entries(votes).map(([by, pick]) => [Number(by), pick])
 
-/** Whoever got the most votes, if at least two people agreed on them */
-function topOf(votes: Record<number, number>): number[] {
+/** Whoever got the most votes, if they got enough of them */
+function topOf(votes: Record<number, number>, fewest = 2, weigh: (voter: number) => number = () => 1): number[] {
   const counts = new Map<number, number>()
-  for (const pick of Object.values(votes)) counts.set(pick, (counts.get(pick) ?? 0) + 1)
+  for (const [voter, pick] of pairs(votes)) counts.set(pick, (counts.get(pick) ?? 0) + weigh(voter))
   const most = Math.max(0, ...counts.values())
-  return most < 2 ? [] : [...counts].filter(([, n]) => n === most).map(([id]) => id)
+  return most < fewest ? [] : [...counts].filter(([, n]) => n === most).map(([id]) => id)
 }

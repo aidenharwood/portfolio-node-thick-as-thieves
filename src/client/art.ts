@@ -1,4 +1,4 @@
-import { INKS, NIBS, type Art, type Stroke } from '../game/types.ts'
+import { NIBS, OVERLAP, PAINTS, STRIP, type Art, type Stroke } from '../game/types.ts'
 import { svg } from './dom.ts'
 
 /** Drawings we've been sent, by id */
@@ -10,10 +10,18 @@ export function strokePath({ p }: Stroke): string {
   for (let i = 2; i < p.length - 2; i += 2) d += `Q${p[i]} ${p[i + 1]} ${(p[i]! + p[i + 2]!) / 2} ${(p[i + 1]! + p[i + 3]!) / 2}`
   return `${d}L${p.at(-2)} ${p.at(-1)}`
 }
-const strokes = (art: Art) => art.map((s) => `<path d="${strokePath(s)}" stroke="${INKS[s.c]}" stroke-width="${NIBS[s.w]}"/>`).join('')
+const strokes = (art: Art) => art.map((s) => `<path d="${strokePath(s)}" stroke="${PAINTS[s.c]}" stroke-width="${NIBS[s.w]}"/>`).join('')
 
-export const drawing = (id: string) =>
-  svg('0 0 1000 1000', `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${strokes(gallery.get(id) ?? [])}</g>`, 'drawing')
+/** One drawing, or several on the same bit of paper */
+export const drawing = (...ids: string[]) =>
+  svg('0 0 1000 1000', `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${ids.map(lines).join('')}</g>`, 'drawing')
+
+/** The lines of a drawing, to go inside another picture */
+export const lines = (id: string) => strokes(gallery.get(id) ?? [])
+
+/** Three strips, one above another. Each was drawn over the last bit of the one before, so the lines meet. */
+export const photofit = (parts: (string | null)[]) =>
+  svg(`0 0 1000 ${STRIP * parts.length - OVERLAP * (parts.length - 1)}`, `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${parts.map((id, i) => (id ? `<g transform="translate(0 ${i * (STRIP - OVERLAP)})">${lines(id)}</g>` : '')).join('')}</g>`, 'drawing photofit')
 
 const INK = '#1b2340'
 

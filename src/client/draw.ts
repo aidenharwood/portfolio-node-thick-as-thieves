@@ -1,5 +1,5 @@
-import { ART_NUMBERS, INKS, NIBS, type Art, type Stroke } from '../game/types.ts'
-import { strokePath } from './art.ts'
+import { ART_NUMBERS, INKS, NIBS, OVERLAP, PAINTS, STRIP, type Art, type Stroke } from '../game/types.ts'
+import { lines, strokePath } from './art.ts'
 import { el, svg } from './dom.ts'
 
 const INK_NAMES = ['Black', 'Red', 'Blue', 'Green', 'Yellow', 'Brown', 'Tan', 'Peach', 'Grey', 'White']
@@ -11,11 +11,24 @@ export class Pad {
   readonly art: Art = []
   private colour = 0
   private nib = 1
-  private readonly paper = svg('0 0 1000 1000', '<g fill="none" stroke-linecap="round" stroke-linejoin="round"></g>', 'pad')
-  private readonly layer = this.paper.querySelector('g')!
+  private readonly paper: SVGSVGElement
+  private readonly layer: Element
+  private readonly height: number
   private numbers = 0
+  private readonly pen: number | undefined
 
-  constructor() {
+  /** `under` is what's already there. With a `pen` there's only one line to draw, so another go replaces it. A strip is a third of a photofit, and `above` is the one it joins on to. */
+  constructor({ under, pen, above, strip }: { under?: string[]; pen?: number; above?: string | null; strip?: boolean } = {}) {
+    this.height = strip ? STRIP : 1000
+    this.pen = pen
+    const before = under ? `<g>${under.map(lines).join('')}</g>` : above ? `<g opacity=".55" transform="translate(0 ${OVERLAP - STRIP})">${lines(above)}</g>` : ''
+    this.paper = svg(`0 0 1000 ${this.height}`, `<g fill="none" stroke-linecap="round" stroke-linejoin="round">${before}<g></g></g>`, strip ? 'pad strip' : 'pad')
+    this.layer = this.paper.firstElementChild!.lastElementChild!
+    if (pen !== undefined) {
+      this.node = el('div', 'easel', this.paper as unknown as HTMLElement)
+      this.listen()
+      return
+    }
     const choice = (group: string, i: number, name: string, picked: boolean, look: HTMLElement, choose: () => void) => {
       const input = el('input', { type: 'radio', checked: picked })
       input.name = group
@@ -49,8 +62,8 @@ export class Pad {
     const add = (e: PointerEvent) => {
       if (!stroke || this.numbers >= ART_NUMBERS - 2) return
       const box = paper.getBoundingClientRect()
-      const at = (v: number) => Math.round(Math.min(1000, Math.max(0, v * 1000)))
-      const x = at((e.clientX - box.left) / box.width), y = at((e.clientY - box.top) / box.height)
+      const at = (v: number, most: number) => Math.round(Math.min(most, Math.max(0, v * most)))
+      const x = at((e.clientX - box.left) / box.width, 1000), y = at((e.clientY - box.top) / box.height, this.height)
       const { p } = stroke
       // Skips points too close to matter, which keeps drawings small enough to send
       if (p.length && Math.hypot(x - p.at(-2)!, y - p.at(-1)!) < 7) return
@@ -58,7 +71,9 @@ export class Pad {
       this.numbers += 2
     }
     paper.addEventListener('pointerdown', (e) => {
-      if (stroke || e.button !== 0 || this.numbers >= ART_NUMBERS - 2) return
+      if (stroke || e.button !== 0) return
+      if (this.pen !== undefined) this.undo()
+      if (this.numbers >= ART_NUMBERS - 2) return
       e.preventDefault()
       finger = e.pointerId
       paper.setPointerCapture(finger)
@@ -66,7 +81,7 @@ export class Pad {
       add(e)
       this.art.push(stroke)
       line = document.createElementNS('http://www.w3.org/2000/svg', 'path')
-      line.setAttribute('stroke', INKS[this.colour]!)
+      line.setAttribute('stroke', PAINTS[this.pen ?? this.colour]!)
       line.setAttribute('stroke-width', String(NIBS[this.nib]))
       line.setAttribute('d', strokePath(stroke))
       this.layer.append(line)

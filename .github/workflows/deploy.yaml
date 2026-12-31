@@ -24,7 +24,6 @@ jobs:
     permissions:
       contents: read
       packages: write
+      id-token: write
     with:
       name: thick-as-thieves
-    secrets:
-      GH_PAT: ${{ secrets.GH_PAT }}
